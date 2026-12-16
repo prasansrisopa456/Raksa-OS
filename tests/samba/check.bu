@@ -16,15 +16,14 @@ storage:
           say() { echo "$*" > /dev/ttyS0; }
           auth=fail anon=fail snapshot=fail
           for _ in $(seq 1 360); do
-              podman exec raksa-samba smbclient -L localhost -N >/dev/null 2>&1
-              systemctl is-active -q raksa-samba && podman exec raksa-samba sh -c 'smbclient //localhost/timemachine -U "tm%$(cat /etc/raksa-smb-password)" -c ls' >/dev/null 2>&1 && break
+              systemctl is-active -q raksa-samba && raksa-client ls >/dev/null 2>&1 && break
               systemctl is-failed -q raksa-samba raksa-samba-build && break
               sleep 5
           done
-          smb() { podman exec raksa-samba sh -c 'cd /tmp 2>/dev/null; smbclient //localhost/timemachine -U "tm%$(cat /etc/raksa-smb-password)" -c "$0"' "$1"; }
-          # อัปโหลดจาก /etc/samba/smb.conf เพราะ root filesystem ของ container อ่านอย่างเดียว
+          smb() { raksa-client "$1"; }
+          # อัปโหลดจาก /etc/samba/smb.conf ใน container ของ client
           smb 'put /etc/samba/smb.conf keep.txt' >/dev/null 2>&1 && [ -s /var/srv/timemachine/share/keep.txt ] && auth=ok
-          podman exec raksa-samba smbclient //localhost/timemachine -N -c ls >/dev/null 2>&1 || { [ "$auth" = ok ] && anon=denied; }
+          raksa-client ls anon >/dev/null 2>&1 || { [ "$auth" = ok ] && anon=denied; }
           sum=$(sha256sum < /var/srv/timemachine/share/keep.txt)
           if systemctl start raksa-snapshot && smb 'del keep.txt' >/dev/null 2>&1 && [ ! -e /var/srv/timemachine/share/keep.txt ]; then
               snap=$(find /var/srv/timemachine/.snapshots -mindepth 1 -maxdepth 1 | sort | tail -1)
@@ -39,7 +38,18 @@ storage:
           say "RAKSA-AVC total=$(echo -n "$all" | grep -c .) ours=$avc"
           [ "$avc" = 0 ] || say "$ours"
           [ "$auth" = ok ] || journalctl -b -u raksa-samba -u raksa-samba-build -n 30 --no-pager > /dev/ttyS0
-          say "RAKSA-CHECK selinux=$(getenforce) auth=$auth anon=$anon snapshot=$snapshot avc=$avc"
+          fw=$(raksa-firewall-probe 2>/dev/null | tail -1)
+          confine=$(raksa-confinement)
+          say "RAKSA-CHECK selinux=$(getenforce) auth=$auth anon=$anon snapshot=$snapshot avc=$avc $fw $confine"
+    - path: /usr/local/bin/raksa-client
+      mode: 0755
+      contents: {local: client.sh}
+    - path: /usr/local/bin/raksa-confinement
+      mode: 0755
+      contents: {local: confinement.sh}
+    - path: /usr/local/bin/raksa-firewall-probe
+      mode: 0755
+      contents: {local: firewall-probe.sh}
     - path: /usr/local/bin/raksa-test-password
       mode: 0755
       contents:

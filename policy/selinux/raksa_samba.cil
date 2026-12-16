@@ -1,0 +1,11 @@
+; กัก Samba แคบกว่า container_t: ฟังได้เฉพาะพอร์ต SMB และเปิดการเชื่อมต่อออกไม่ได้เลย
+; ต่อยอดแม่แบบ base_container ของระบบ (ไม่รับ net_container ซึ่งให้ใช้เครือข่ายทุกอย่าง)
+(block raksa_samba
+    (blockinherit container)
+    (allow process process (capability (chown dac_override fowner setgid setuid net_bind_service)))
+    ; รับการเชื่อมต่อ: ไม่มี connect และ name_connect
+    (allow process self (tcp_socket (create bind listen accept read write getattr setattr getopt setopt shutdown ioctl lock append)))
+    (allow process smbd_port_t (tcp_socket (name_bind)))
+    (allow process node_t (tcp_socket (node_bind)))
+    (allow process node_t (node (tcp_recv tcp_send recvfrom sendto)))
+)

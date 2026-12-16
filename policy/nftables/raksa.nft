@@ -1,0 +1,39 @@
+# ปฏิเสธเป็นค่าเริ่มต้น — บริการเพิ่มพอร์ตของตัวเองใน /etc/raksa/firewall.d/
+# แตะเฉพาะ table ของเราเอง: ห้าม flush ruleset เพราะจะลบกฎของ podman ด้วย
+table inet raksa
+delete table inet raksa
+
+table inet raksa {
+    # ต้นทางที่ยอมรับ: วงภายในเท่านั้น
+    set lan4 { type ipv4_addr; flags interval; elements = { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } }
+    set lan6 { type ipv6_addr; flags interval; elements = { fe80::/10, fc00::/7 } }
+    # พอร์ตของ container ที่เปิดให้วงภายในเข้าได้
+    set published { type inet_service; }
+
+    chain input {
+        type filter hook input priority filter; policy drop;
+        ct state established,related accept
+        ct state invalid drop
+        iif "lo" accept
+        meta l4proto { icmp, ipv6-icmp } accept
+        ip6 saddr fe80::/10 udp dport 546 accept
+        # DNS ให้ container และ mDNS จากวงภายใน
+        iifname "podman*" meta l4proto { tcp, udp } th dport 53 accept
+        ip saddr @lan4 udp dport 5353 accept
+        ip6 saddr @lan6 udp dport 5353 accept
+        ip saddr @lan4 tcp dport 22 accept
+        ip6 saddr @lan6 tcp dport 22 accept
+    }
+
+    # พอร์ตที่ podman publish ผ่านทางนี้ (หลัง DNAT เป็นพอร์ตใน container) ไม่ผ่าน input
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+        ct state established,related accept
+        ct state invalid drop
+        iifname "podman*" accept
+        ct status dnat ip saddr @lan4 tcp dport @published accept
+        ct status dnat ip6 saddr @lan6 tcp dport @published accept
+    }
+}
+
+include "/etc/raksa/firewall.d/*.nft"

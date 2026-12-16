@@ -11,16 +11,17 @@ SUITE=${1:-boot}
 DATA_DISK=()
 case $SUITE in
     boot) EXPECT="RAKSA-CHECK selinux=Enforcing secureboot=1 tpm=yes host=raksa" ;;
-    samba) EXPECT="RAKSA-CHECK selinux=Enforcing auth=ok anon=denied snapshot=restored avc=0" ;;
+    samba) EXPECT="RAKSA-CHECK selinux=Enforcing auth=ok anon=denied snapshot=restored avc=0 lan445=open lan8080=blocked lan8081=blocked wan445=blocked label=raksa_samba.process out=denied listen=denied" ;;
     *) echo "ไม่รู้จักชุดทดสอบ: $SUITE" >&2; exit 2 ;;
 esac
 
-butane --strict /src/image/raksa.bu -o "$WORK/raksa.ign"
+butane --strict --files-dir /src /src/image/raksa.bu -o "$WORK/raksa.ign"
 if [ "$SUITE" = samba ]; then
     butane --strict --files-dir /src /src/image/samba.bu -o "$WORK/samba.ign"
     qemu-img create -q -f qcow2 "$WORK/data.qcow2" 10G
     DATA_DISK=(-drive if=none,id=data,format=qcow2,file="$WORK/data.qcow2" -device virtio-blk-pci,drive=data,serial=raksadata)
 fi
+cp /src/tests/"$SUITE"/*.sh "$WORK/" 2>/dev/null || true
 butane --strict --files-dir "$WORK" "/src/tests/$SUITE/check.bu" -o "$WORK/check.ign"
 
 # coreos-installer ตรวจลายเซ็น GPG ของภาพที่ดาวน์โหลดให้

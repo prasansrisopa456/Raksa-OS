@@ -16,6 +16,10 @@ storage:
       wipe_filesystem: false
       label: raksadata
   files:
+    - path: /etc/raksa/selinux/raksa_samba.cil
+      contents: {local: policy/selinux/raksa_samba.cil}
+    - path: /etc/raksa/firewall.d/samba.nft
+      contents: {local: services/samba/firewall.nft}
     - path: /etc/raksa/samba/Containerfile
       contents: {local: services/samba/Containerfile}
     - path: /etc/raksa/samba/smb.conf
@@ -31,6 +35,15 @@ storage:
       contents: {local: services/samba/raksa-snapshot.sh}
 systemd:
   units:
+    - name: raksa-samba-selinux.service
+      contents: |
+        [Unit]
+        Description=Load Samba SELinux policy
+
+        [Service]
+        Type=oneshot
+        RemainAfterExit=yes
+        ExecStart=/usr/sbin/semodule -i /etc/raksa/selinux/raksa_samba.cil /usr/share/udica/templates/base_container.cil
     - name: raksa-samba-data.service
       contents: |
         [Unit]

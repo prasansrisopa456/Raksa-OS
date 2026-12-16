@@ -1,7 +1,8 @@
 [Unit]
 Description=Raksa file share (Samba + Time Machine)
-Requires=raksa-samba-data.service
-After=raksa-samba-data.service
+# firewall โหลดไม่สำเร็จ = ไม่เปิดบริการ
+Requires=raksa-samba-data.service raksa-samba-selinux.service raksa-firewall.service
+After=raksa-samba-data.service raksa-samba-selinux.service raksa-firewall.service
 # ไม่มีรหัสผ่าน = ไม่เปิดบริการ
 ConditionPathExists=/etc/raksa/smb-password
 # ล้มซ้ำ 5 ครั้งใน 10 นาที = หยุด ไม่วนเริ่มใหม่ไม่รู้จบ
@@ -11,6 +12,8 @@ StartLimitBurst=5
 [Container]
 Image=raksa-samba.build
 ContainerName=raksa-samba
+# นโยบายของเราเอง: แคบกว่า container_t (policy/selinux/raksa_samba.cil)
+SecurityLabelType=raksa_samba.process
 PublishPort=445:445
 # :Z ติดป้าย SELinux ให้ container นี้อ่านเขียนได้คนเดียว
 Volume=/var/srv/timemachine/share:/srv/timemachine:Z

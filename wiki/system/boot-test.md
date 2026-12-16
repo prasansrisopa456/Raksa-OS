@@ -5,6 +5,10 @@
 
 ## กับดัก
 
+- VM พัฒนาเข้าด้วย SSH: `tests/boot/dev.sh up|ssh|down` — อย่าแก้สคริปต์ขณะมันกำลังรัน
+- podman publish พอร์ตผ่าน hook forward ไม่ใช่ input · ห้าม `flush ruleset` (ลบกฎ podman)
+- นโยบาย `raksa_samba` ห้าม connect ทุกอย่าง: client ทดสอบต้องอยู่คนละ container
+- smbd ตัวที่สองต้องแยก pid/lock directory ไม่งั้นการทดสอบ "ฟังไม่ได้" ผ่านเพราะชนกันเอง
 - ชุด `samba`: `tests/boot/run.sh samba` (บน Mac ARM ประมาณ 35 นาที)
 - CoreOS มี AVC denial ของ `coreos-sshd-gen` ตอนบูตอยู่แล้ว ตัวตรวจต้องกรองเฉพาะของบริการ และใช้ `journalctl -o cat` เพราะชื่อเครื่อง `raksa` อยู่ในทุกบรรทัด
 - container `ReadOnly=true`: mount ไฟล์ใต้ `/run/secrets` ไม่ได้ · tmpfs ที่ `/var/lib/samba` ทับโฟลเดอร์ `private`
