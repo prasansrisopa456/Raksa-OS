@@ -1,0 +1,6 @@
+# บอก macOS ว่ามีที่สำรอง Time Machine ชื่อ timemachine
+[Service]
+Name=%H
+Type=_adisk._tcp
+Port=9
+TxtText=sys=waMa=0,adVF=0x100 dk0=adVN=timemachine,adVF=0x82

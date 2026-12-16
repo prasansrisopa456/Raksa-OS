@@ -6,6 +6,7 @@ ignition:
     merge:
       - local: raksa.ign
       - local: samba.ign
+      - local: backup.ign
 storage:
   files:
     - path: /usr/local/bin/raksa-check
@@ -30,6 +31,15 @@ storage:
               cp --preserve=all "$snap/keep.txt" /var/srv/timemachine/share/keep.txt
               [ "$(sha256sum < /var/srv/timemachine/share/keep.txt)" = "$sum" ] && smb 'get keep.txt /dev/null' >/dev/null 2>&1 && snapshot=restored
           fi
+          # จำลองดิสก์แรกหาย: ลบข้อมูลและ snapshot ต้นทางทั้งหมด แล้วกู้จากดิสก์สำรอง
+          backup=fail
+          if systemctl start raksa-replicate; then
+              for s in /var/srv/timemachine/.snapshots/*; do btrfs subvolume delete "$s" >/dev/null; done
+              rm -f /var/srv/timemachine/share/keep.txt
+              last=$(find /var/srv/backup -mindepth 1 -maxdepth 1 -name '2*' | sort | tail -1)
+              cp --preserve=all "$last/keep.txt" /var/srv/timemachine/share/keep.txt
+              [ "$(sha256sum < /var/srv/timemachine/share/keep.txt)" = "$sum" ] && smb 'get keep.txt /dev/null' >/dev/null 2>&1 && backup=restored
+          fi
           # นับเฉพาะของ container และ Samba: CoreOS มีรายการของ coreos-sshd-gen ตอนบูตอยู่แล้ว
           # -o cat ตัดชื่อเครื่อง (raksa) ออก ไม่ให้ตัวกรองจับทุกบรรทัด
           all=$(journalctl -b -q -o cat | grep 'avc: *denied')
@@ -40,7 +50,10 @@ storage:
           [ "$auth" = ok ] || journalctl -b -u raksa-samba -u raksa-samba-build -n 30 --no-pager > /dev/ttyS0
           fw=$(raksa-firewall-probe 2>/dev/null | tail -1)
           confine=$(raksa-confinement)
-          say "RAKSA-CHECK selinux=$(getenforce) auth=$auth anon=$anon snapshot=$snapshot avc=$avc $fw $confine"
+          say "RAKSA-CHECK selinux=$(getenforce) auth=$auth anon=$anon snapshot=$snapshot backup=$backup $(raksa-mdns-probe) avc=$avc $fw $confine"
+    - path: /usr/local/bin/raksa-mdns-probe
+      mode: 0755
+      contents: {local: mdns-probe.sh}
     - path: /usr/local/bin/raksa-client
       mode: 0755
       contents: {local: client.sh}

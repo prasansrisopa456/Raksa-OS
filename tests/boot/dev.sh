@@ -14,11 +14,13 @@ up)
         ssh-keygen -q -t ed25519 -N "" -f /root/.ssh/id_ed25519
         butane --strict --files-dir /src /src/image/raksa.bu -o $W/raksa.ign
         butane --strict --files-dir /src /src/image/samba.bu -o $W/samba.ign
-        printf "variant: fcos\nversion: 1.5.0\nignition: {config: {merge: [{local: raksa.ign}, {local: samba.ign}]}}\npasswd: {users: [{name: core, ssh_authorized_keys: [\"%s\"]}]}\n" "$(cat /root/.ssh/id_ed25519.pub)" > $W/dev.bu
+        butane --strict --files-dir /src /src/image/backup.bu -o $W/backup.ign
+        printf "variant: fcos\nversion: 1.5.0\nignition: {config: {merge: [{local: raksa.ign}, {local: samba.ign}, {local: backup.ign}]}}\npasswd: {users: [{name: core, ssh_authorized_keys: [\"%s\"]}]}\n" "$(cat /root/.ssh/id_ed25519.pub)" > $W/dev.bu
         butane --strict --files-dir $W $W/dev.bu -o $W/dev.ign
         BASE=$(find /cache -name "fedora-coreos-*-qemu.x86_64.qcow2" | sort -V | tail -1)
         qemu-img create -q -f qcow2 -F qcow2 -b $BASE $W/disk.qcow2
         qemu-img create -q -f qcow2 $W/data.qcow2 10G
+        qemu-img create -q -f qcow2 $W/backup.qcow2 10G
         FW=/usr/share/edk2/ovmf; cp $FW/OVMF_VARS_4M.secboot.qcow2 $W/vars.qcow2
         swtpm socket --tpm2 --tpmstate dir=$W/tpm --ctrl type=unixio,path=$W/tpm.sock --daemon
         exec qemu-system-x86_64 -machine q35,smm=on -accel tcg,thread=multi -cpu max -smp 6 -m 3072 -nographic \
@@ -27,6 +29,7 @@ up)
           -drive if=pflash,format=qcow2,unit=1,file=$W/vars.qcow2 \
           -drive if=virtio,file=$W/disk.qcow2 \
           -drive if=none,id=data,format=qcow2,file=$W/data.qcow2 -device virtio-blk-pci,drive=data,serial=raksadata \
+          -drive if=none,id=bak,format=qcow2,file=$W/backup.qcow2 -device virtio-blk-pci,drive=bak,serial=raksabackup \
           -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:2222-:22 \
           -chardev socket,id=tpm,path=$W/tpm.sock -tpmdev emulator,id=tpm0,chardev=tpm -device tpm-tis,tpmdev=tpm0 \
           -fw_cfg name=opt/com.coreos/config,file=$W/dev.ign -monitor none -serial file:$W/serial.log

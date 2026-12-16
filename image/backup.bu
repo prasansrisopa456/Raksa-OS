@@ -1,0 +1,36 @@
+# สำเนา snapshot ไปดิสก์ที่สอง (serial raksabackup) — ใช้คู่กับ samba.bu
+variant: fcos
+version: 1.5.0
+storage:
+  disks:
+    - device: /dev/disk/by-id/virtio-raksabackup
+      partitions:
+        - label: raksabackup
+  filesystems:
+    - device: /dev/disk/by-partlabel/raksabackup
+      format: btrfs
+      path: /var/srv/backup
+      with_mount_unit: true
+      wipe_filesystem: false
+      label: raksabackup
+  files:
+    - path: /usr/local/bin/raksa-replicate
+      mode: 0755
+      contents: {local: services/samba/raksa-replicate.sh}
+systemd:
+  units:
+    - name: raksa-replicate.service
+      contents: |
+        [Unit]
+        Description=Replicate snapshots to the backup disk
+        RequiresMountsFor=/var/srv/backup /var/srv/timemachine
+
+        [Service]
+        Type=oneshot
+        ExecStart=/usr/local/bin/raksa-replicate
+    - name: raksa-snapshot.service
+      dropins:
+        - name: replicate.conf
+          contents: |
+            [Unit]
+            OnSuccess=raksa-replicate.service

@@ -20,6 +20,16 @@ storage:
       contents: {local: policy/selinux/raksa_samba.cil}
     - path: /etc/raksa/firewall.d/samba.nft
       contents: {local: services/samba/firewall.nft}
+    - path: /etc/raksa/samba/rpms.lock
+      contents: {local: services/samba/rpms.lock}
+    - path: /etc/systemd/resolved.conf.d/raksa-mdns.conf
+      contents: {local: services/samba/resolved-mdns.conf}
+    - path: /etc/NetworkManager/conf.d/raksa-mdns.conf
+      contents: {local: services/samba/nm-mdns.conf}
+    - path: /etc/systemd/dnssd/raksa-smb.dnssd
+      contents: {local: services/samba/smb.dnssd}
+    - path: /etc/systemd/dnssd/raksa-timemachine.dnssd
+      contents: {local: services/samba/timemachine.dnssd}
     - path: /etc/raksa/samba/Containerfile
       contents: {local: services/samba/Containerfile}
     - path: /etc/raksa/samba/smb.conf
