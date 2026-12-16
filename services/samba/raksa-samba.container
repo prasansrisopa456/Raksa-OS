@@ -1,0 +1,31 @@
+[Unit]
+Description=Raksa file share (Samba + Time Machine)
+Requires=raksa-samba-data.service
+After=raksa-samba-data.service
+# ไม่มีรหัสผ่าน = ไม่เปิดบริการ
+ConditionPathExists=/etc/raksa/smb-password
+# ล้มซ้ำ 5 ครั้งใน 10 นาที = หยุด ไม่วนเริ่มใหม่ไม่รู้จบ
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Container]
+Image=raksa-samba.build
+ContainerName=raksa-samba
+PublishPort=445:445
+# :Z ติดป้าย SELinux ให้ container นี้อ่านเขียนได้คนเดียว
+Volume=/var/srv/timemachine/share:/srv/timemachine:Z
+Volume=/etc/raksa/smb-password:/etc/raksa-smb-password:ro,Z
+ReadOnly=true
+Tmpfs=/var/lib/samba
+Tmpfs=/var/log/samba
+Tmpfs=/var/cache/samba
+NoNewPrivileges=true
+DropCapability=all
+AddCapability=NET_BIND_SERVICE SETUID SETGID CHOWN DAC_OVERRIDE FOWNER
+
+[Service]
+Restart=on-failure
+TimeoutStartSec=1800
+
+[Install]
+WantedBy=multi-user.target

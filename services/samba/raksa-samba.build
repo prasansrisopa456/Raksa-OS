@@ -1,0 +1,4 @@
+[Build]
+ImageTag=localhost/raksa-samba
+SetWorkingDirectory=/etc/raksa/samba
+File=Containerfile

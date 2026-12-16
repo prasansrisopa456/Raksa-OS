@@ -1,0 +1,65 @@
+# บริการแรก: Samba + Time Machine — ต้องมีดิสก์ข้อมูลแยกชื่อ raksadata
+# รหัสผ่านไม่อยู่ในภาพ: ผู้ดูแลวางไฟล์ /etc/raksa/smb-password (โหมด 0600) เอง
+variant: fcos
+version: 1.5.0
+storage:
+  disks:
+    - device: /dev/disk/by-id/virtio-raksadata
+      partitions:
+        - label: raksadata
+  filesystems:
+    - device: /dev/disk/by-partlabel/raksadata
+      format: btrfs
+      path: /var/srv/timemachine
+      with_mount_unit: true
+      # ไม่ล้างดิสก์ที่มีข้อมูลอยู่แล้ว
+      wipe_filesystem: false
+      label: raksadata
+  files:
+    - path: /etc/raksa/samba/Containerfile
+      contents: {local: services/samba/Containerfile}
+    - path: /etc/raksa/samba/smb.conf
+      contents: {local: services/samba/smb.conf}
+    - path: /etc/raksa/samba/entrypoint.sh
+      contents: {local: services/samba/entrypoint.sh}
+    - path: /etc/containers/systemd/raksa-samba.build
+      contents: {local: services/samba/raksa-samba.build}
+    - path: /etc/containers/systemd/raksa-samba.container
+      contents: {local: services/samba/raksa-samba.container}
+    - path: /usr/local/bin/raksa-snapshot
+      mode: 0755
+      contents: {local: services/samba/raksa-snapshot.sh}
+systemd:
+  units:
+    - name: raksa-samba-data.service
+      contents: |
+        [Unit]
+        Description=Prepare Samba share subvolumes
+        RequiresMountsFor=/var/srv/timemachine
+
+        [Service]
+        Type=oneshot
+        RemainAfterExit=yes
+        ExecStart=/bin/bash -c 'cd /var/srv/timemachine && { [ -d share ] || btrfs subvolume create share; } && mkdir -p -m 0700 .snapshots && chown 1000:1000 share'
+    - name: raksa-snapshot.service
+      contents: |
+        [Unit]
+        Description=Snapshot Time Machine share
+        Requires=raksa-samba-data.service
+        After=raksa-samba-data.service
+
+        [Service]
+        Type=oneshot
+        ExecStart=/usr/local/bin/raksa-snapshot
+    - name: raksa-snapshot.timer
+      enabled: true
+      contents: |
+        [Unit]
+        Description=Hourly snapshot of Time Machine share
+
+        [Timer]
+        OnCalendar=hourly
+        Persistent=true
+
+        [Install]
+        WantedBy=timers.target

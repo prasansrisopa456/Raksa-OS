@@ -5,6 +5,10 @@
 
 ## กับดัก
 
+- ชุด `samba`: `tests/boot/run.sh samba` (บน Mac ARM ประมาณ 35 นาที)
+- CoreOS มี AVC denial ของ `coreos-sshd-gen` ตอนบูตอยู่แล้ว ตัวตรวจต้องกรองเฉพาะของบริการ และใช้ `journalctl -o cat` เพราะชื่อเครื่อง `raksa` อยู่ในทุกบรรทัด
+- container `ReadOnly=true`: mount ไฟล์ใต้ `/run/secrets` ไม่ได้ · tmpfs ที่ `/var/lib/samba` ทับโฟลเดอร์ `private`
+- ลองค่าตั้ง container ด้วย Docker ก่อน เร็วกว่าบูต VM มาก
 - บูตแรก UEFI สร้างรายการบูตแล้วรีเซ็ตเครื่องเอง ห้ามใส่ `-no-reboot`
 - Secure Boot ต้องใช้ x86_64: firmware aarch64 ของ Fedora ไม่มีกุญแจฝังมา
 - บน Mac ARM จำลอง CPU (TCG) จึงช้ากว่า CI ที่มี KVM

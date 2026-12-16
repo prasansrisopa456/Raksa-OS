@@ -1,5 +1,6 @@
 # บันทึกงาน
 
+- 2026-12-17 · บริการ Samba + snapshot (แผนข้อ 5 ส่วนที่ทดสอบอัตโนมัติได้) ผ่านใน VM และ commit · ตามกฎ commit เมื่อทดสอบผ่าน ([work note](_meta/samba-2026-12-17.md))
 - 2026-12-17 · เพิ่มกฎ commit เมื่อทดสอบผ่าน และ commit งาน Flatpak · เจ้าของสั่ง
 - 2026-12-17 · broker รองรับแอป Flatpak ครบเกณฑ์แผนข้อ 4 บนเครื่อง · CI ของข้อ 3 ผ่านบน GitHub ([work note](_meta/broker-flatpak-2026-12-17.md))
 - 2026-12-17 · ต้นแบบ broker (แผนข้อ 4 บางส่วน) · เจ้าของสั่งให้ทำตามคำแนะนำ ([work note](_meta/broker-prototype-2026-12-17.md))

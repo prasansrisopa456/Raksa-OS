@@ -1,0 +1,6 @@
+FROM registry.fedoraproject.org/fedora:43
+RUN dnf install -y --setopt=install_weak_deps=False samba samba-client && dnf clean all \
+    && useradd -u 1000 -M -s /usr/sbin/nologin tm
+COPY smb.conf /etc/samba/smb.conf
+COPY entrypoint.sh /usr/local/bin/entrypoint
+ENTRYPOINT ["/bin/sh", "/usr/local/bin/entrypoint"]

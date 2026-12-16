@@ -8,4 +8,4 @@ KVM=""
 [ -e /dev/kvm ] && KVM="--device /dev/kvm"
 # shellcheck disable=SC2086
 docker run --rm $KVM -e BOOT_TIMEOUT -e OVMF_CODE -e OVMF_VARS \
-    -v "$ROOT:/src:ro" -v "$ROOT/.cache/boot:/cache" raksa-boot /src/tests/boot/boot.sh
+    -v "$ROOT:/src:ro" -v "$ROOT/.cache/boot:/cache" raksa-boot /src/tests/boot/boot.sh "${1:-boot}"

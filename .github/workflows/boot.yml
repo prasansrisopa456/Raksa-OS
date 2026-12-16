@@ -2,9 +2,9 @@
 name: boot
 on:
   push:
-    paths: ["image/**", "tests/boot/**", ".github/workflows/boot.yml"]
+    paths: ["image/**", "services/**", "tests/**", ".github/workflows/boot.yml"]
   pull_request:
-    paths: ["image/**", "tests/boot/**", ".github/workflows/boot.yml"]
+    paths: ["image/**", "services/**", "tests/**", ".github/workflows/boot.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,8 +17,14 @@ jobs:
       - name: เปิดสิทธิ์ใช้ KVM
         run: sudo chmod 666 /dev/kvm
       - run: tests/boot/run.sh
+      - name: ทดสอบบริการ Samba
+        env:
+          BOOT_TIMEOUT: "900"
+        run: |
+          cp .cache/boot/serial.log .cache/boot/serial-boot.log
+          tests/boot/run.sh samba
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: serial-log
-          path: .cache/boot/serial.log
+          path: .cache/boot/serial*.log

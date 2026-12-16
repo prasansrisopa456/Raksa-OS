@@ -1,14 +1,27 @@
 #!/bin/bash
-# รันใน container (ดู run.sh): บูตภาพระบบใน QEMU แล้วตรวจ SELinux, Secure Boot, TPM
+# รันใน container (ดู run.sh): บูตภาพระบบใน QEMU แล้วตรวจผลจากบรรทัด RAKSA-CHECK
+# ชุดทดสอบ: boot (ค่าเริ่มต้น) = SELinux, Secure Boot, TPM · samba = บริการแชร์ไฟล์
 set -euo pipefail
 
 FW=/usr/share/edk2/ovmf
 CODE=${OVMF_CODE:-$FW/OVMF_CODE_4M.secboot.qcow2}
 VARS=${OVMF_VARS:-$FW/OVMF_VARS_4M.secboot.qcow2}
 WORK=$(mktemp -d)
+SUITE=${1:-boot}
+DATA_DISK=()
+case $SUITE in
+    boot) EXPECT="RAKSA-CHECK selinux=Enforcing secureboot=1 tpm=yes host=raksa" ;;
+    samba) EXPECT="RAKSA-CHECK selinux=Enforcing auth=ok anon=denied snapshot=restored avc=0" ;;
+    *) echo "ไม่รู้จักชุดทดสอบ: $SUITE" >&2; exit 2 ;;
+esac
 
 butane --strict /src/image/raksa.bu -o "$WORK/raksa.ign"
-butane --strict --files-dir "$WORK" /src/tests/boot/check.bu -o "$WORK/check.ign"
+if [ "$SUITE" = samba ]; then
+    butane --strict --files-dir /src /src/image/samba.bu -o "$WORK/samba.ign"
+    qemu-img create -q -f qcow2 "$WORK/data.qcow2" 10G
+    DATA_DISK=(-drive if=none,id=data,format=qcow2,file="$WORK/data.qcow2" -device virtio-blk-pci,drive=data,serial=raksadata)
+fi
+butane --strict --files-dir "$WORK" "/src/tests/$SUITE/check.bu" -o "$WORK/check.ign"
 
 # coreos-installer ตรวจลายเซ็น GPG ของภาพที่ดาวน์โหลดให้
 BASE=$(find /cache -name 'fedora-coreos-*-qemu.x86_64.qcow2' | sort -V | tail -1)
@@ -30,7 +43,7 @@ timeout "${BOOT_TIMEOUT:-1500}" qemu-system-x86_64 \
     -global driver=cfi.pflash01,property=secure,value=on \
     -drive if=pflash,format=qcow2,unit=0,readonly=on,file="$CODE" \
     -drive if=pflash,format=qcow2,unit=1,file="$WORK/vars.qcow2" \
-    -drive if=virtio,file="$WORK/disk.qcow2" \
+    -drive if=virtio,file="$WORK/disk.qcow2" "${DATA_DISK[@]}" \
     -nic user,model=virtio-net-pci \
     -chardev socket,id=tpm,path="$WORK/tpm.sock" -tpmdev emulator,id=tpm0,chardev=tpm -device tpm-tis,tpmdev=tpm0 \
     -fw_cfg name=opt/com.coreos/config,file="$WORK/check.ign" \
@@ -38,7 +51,7 @@ timeout "${BOOT_TIMEOUT:-1500}" qemu-system-x86_64 \
 
 RESULT=$(grep -a -o 'RAKSA-CHECK .*' /cache/serial.log | tr -d '\r' | tail -1 || true)
 echo "${RESULT:-no RAKSA-CHECK line}"
-if [ "$RESULT" = "RAKSA-CHECK selinux=Enforcing secureboot=1 tpm=yes host=raksa" ]; then
+if [ "$RESULT" = "$EXPECT" ]; then
     echo PASS
 else
     echo "FAIL (ดู serial log)"
