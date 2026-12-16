@@ -26,3 +26,6 @@ dist/
 .obsidian/workspace*
 *.swp
 *.log
+
+# ภาพฐานและ log จากการบูตทดสอบ
+.cache/

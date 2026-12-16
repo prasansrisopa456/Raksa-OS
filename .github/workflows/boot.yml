@@ -1,0 +1,24 @@
+# บูตภาพระบบใน VM ทุกครั้งที่แก้ภาพระบบหรือชุดทดสอบ
+name: boot
+on:
+  push:
+    paths: ["image/**", "tests/boot/**", ".github/workflows/boot.yml"]
+  pull_request:
+    paths: ["image/**", "tests/boot/**", ".github/workflows/boot.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  boot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: เปิดสิทธิ์ใช้ KVM
+        run: sudo chmod 666 /dev/kvm
+      - run: tests/boot/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: serial-log
+          path: .cache/boot/serial.log

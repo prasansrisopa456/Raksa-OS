@@ -1,0 +1,36 @@
+# ใช้เฉพาะตอนทดสอบ: รวมค่าของภาพจริง แล้วเพิ่มหน่วยที่รายงานผลออก serial และปิดเครื่อง
+# ห้ามนำหน่วยนี้ไปใส่ใน image/raksa.bu
+variant: fcos
+version: 1.5.0
+ignition:
+  config:
+    merge:
+      - local: raksa.ign
+storage:
+  files:
+    - path: /usr/local/bin/raksa-check
+      mode: 0755
+      contents:
+        inline: |
+          #!/bin/bash
+          # ไบต์สุดท้ายของตัวแปร UEFI SecureBoot: 1 = เปิด
+          sb=$(od -An -t u1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c 2>/dev/null | awk '{print $NF}')
+          tpm=no
+          [ -c /dev/tpm0 ] && tpm=yes
+          echo "RAKSA-CHECK selinux=$(getenforce) secureboot=${sb:-none} tpm=$tpm host=$(hostname)" > /dev/ttyS0
+systemd:
+  units:
+    - name: raksa-check.service
+      enabled: true
+      contents: |
+        [Unit]
+        Description=Report boot checks and power off
+        After=multi-user.target
+
+        [Service]
+        Type=oneshot
+        ExecStart=/usr/local/bin/raksa-check
+        ExecStartPost=/usr/bin/systemctl poweroff --no-block
+
+        [Install]
+        WantedBy=multi-user.target

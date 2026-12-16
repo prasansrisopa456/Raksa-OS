@@ -1,0 +1,16 @@
+name: broker
+on:
+  push:
+    paths: ["broker/**", ".github/workflows/broker.yml"]
+  pull_request:
+    paths: ["broker/**", ".github/workflows/broker.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: broker/test.sh

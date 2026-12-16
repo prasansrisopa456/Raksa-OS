@@ -1,0 +1,7 @@
+# ไม่มีกฎ = ปฏิเสธ
+[[rule]]
+uid = 1000
+app = "/usr/local/bin/raksa-demo"
+action = "read"
+resource = "/var/home/core/Documents/Reports"
+max_ttl_s = 60

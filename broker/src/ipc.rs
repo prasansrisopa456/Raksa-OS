@@ -1,0 +1,85 @@
+//! ข้อความ JSON หนึ่งบรรทัดต่อหนึ่งคำขอ บน Unix socket · ไฟล์ที่เปิดแล้วส่งกลับเป็น fd (SCM_RIGHTS)
+use crate::policy::{Action, Risk};
+use rustix::net::{
+    recvmsg, sendmsg, RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SendAncillaryBuffer,
+    SendAncillaryMessage, SendFlags,
+};
+use serde::{Deserialize, Serialize};
+use std::io::{self, IoSlice, IoSliceMut, Write};
+use std::mem::MaybeUninit;
+use std::os::fd::{AsFd, OwnedFd};
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+
+pub const MAX_LINE: usize = 8 * 1024;
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Request {
+    /// ขอโทเค็นสิทธิ์ — ไม่มีช่องให้บอกว่าตัวเองคือใคร broker อ่านจากเคอร์เนลเอง
+    Request {
+        action: Action,
+        resource: PathBuf,
+        ttl_s: u64,
+    },
+    /// ใช้โทเค็นเปิดไฟล์หนึ่งไฟล์ใต้ resource ที่ได้รับ
+    Open { token: String, path: PathBuf },
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct Response {
+    pub ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub token: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_in_s: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub risk: Option<Risk>,
+}
+
+pub fn send_response(s: &UnixStream, r: &Response, fd: Option<&OwnedFd>) -> io::Result<()> {
+    let mut line = serde_json::to_vec(r)?;
+    line.push(b'\n');
+    let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
+    let mut control = SendAncillaryBuffer::new(&mut space);
+    let fds;
+    if let Some(fd) = fd {
+        fds = [fd.as_fd()];
+        control.push(SendAncillaryMessage::ScmRights(&fds));
+    }
+    let n = sendmsg(s, &[IoSlice::new(&line)], &mut control, SendFlags::NOSIGNAL)?;
+    (&*s).write_all(&line[n..])
+}
+
+/// ฝั่งแอป: ส่งคำขอหนึ่งครั้ง รับคำตอบและ fd (ถ้ามี)
+pub fn call(s: &UnixStream, req: &Request) -> io::Result<(Response, Option<OwnedFd>)> {
+    let mut line = serde_json::to_vec(req)?;
+    line.push(b'\n');
+    (&*s).write_all(&line)?;
+
+    let mut got = Vec::new();
+    let mut file = None;
+    while !got.ends_with(b"\n") {
+        let mut buf = [0u8; 1024];
+        let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
+        let mut control = RecvAncillaryBuffer::new(&mut space);
+        let msg = recvmsg(
+            s,
+            &mut [IoSliceMut::new(&mut buf)],
+            &mut control,
+            RecvFlags::CMSG_CLOEXEC,
+        )?;
+        for m in control.drain() {
+            if let RecvAncillaryMessage::ScmRights(mut fds) = m {
+                file = fds.next();
+            }
+        }
+        if msg.bytes == 0 || got.len() > MAX_LINE {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        got.extend_from_slice(&buf[..msg.bytes]);
+    }
+    Ok((serde_json::from_slice(&got)?, file))
+}

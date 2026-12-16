@@ -1,0 +1,10 @@
+# ค่าตั้งของภาพระบบ Raksa OS (แปลงเป็น Ignition ด้วย butane)
+# ฐานคือ Fedora CoreOS ซึ่งเปิด SELinux แบบ enforcing และระบบหลักอ่านอย่างเดียวอยู่แล้ว
+variant: fcos
+version: 1.5.0
+storage:
+  files:
+    - path: /etc/hostname
+      mode: 0644
+      contents:
+        inline: raksa
