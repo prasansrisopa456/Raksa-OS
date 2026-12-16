@@ -1,0 +1,6 @@
+# ทดสอบ broker กับ Flatpak จริง (ต้องรัน container แบบ --privileged เพราะ bwrap สร้าง namespace)
+FROM rust:1
+RUN apt-get update -qq && apt-get install -y -qq flatpak >/dev/null \
+    && flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo \
+    && flatpak install -y --noninteractive --no-related flathub org.freedesktop.Platform//25.08
+RUN useradd -m -u 1000 tester

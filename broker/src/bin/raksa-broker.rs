@@ -10,7 +10,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("usage: raksa-broker <policy.toml> <audit.jsonl> <socket>".into());
     };
     let policy = Policy::parse(&std::fs::read_to_string(policy)?)?;
-    let broker = Arc::new(Broker::new(policy, Path::new(audit))?);
+    let mut broker = Broker::new(policy, Path::new(audit))?;
+    if let Some(run) = std::env::var_os("XDG_RUNTIME_DIR") {
+        broker = broker.with_flatpak(Path::new(&run).join(".flatpak"));
+    }
+    let broker = Arc::new(broker);
     let listener = UnixListener::bind(socket)?;
     // ทุกผู้ใช้เชื่อมต่อได้ สิทธิ์ตัดสินจาก uid และแอปในนโยบาย
     std::fs::set_permissions(socket, std::fs::Permissions::from_mode(0o666))?;

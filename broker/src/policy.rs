@@ -33,7 +33,7 @@ impl Action {
 #[serde(deny_unknown_fields)]
 pub struct Rule {
     pub uid: u32,
-    /// path เต็มของโปรแกรม
+    /// path เต็มของโปรแกรม หรือ `flatpak:<app id>`
     pub app: String,
     pub action: Action,
     /// โฟลเดอร์ที่ให้สิทธิ์ ครอบคลุมทุกอย่างข้างใต้

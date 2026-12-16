@@ -5,7 +5,7 @@
 - **ผลทดสอบ (เครื่อง dev, TCG):**
   - Fedora CoreOS 45.20261118.3.1: `selinux=Enforcing secureboot=1 tpm=yes` → PASS
   - firmware ที่ไม่มี Secure Boot: `secureboot=none` → FAIL ตามที่ควร
-- **ยังไม่ได้พิสูจน์:** workflow บน GitHub ยังไม่เคยรัน (ยังไม่ push) จึงยังไม่ถือว่าข้อ 3 เสร็จ
+- **CI:** `boot` และ `broker` ผ่านบน GitHub ที่ `bdab3d1` → ข้อ 3 ครบเกณฑ์
 - **ยังไม่ได้ทำ:** เซนไอเมจเอง, attestation (เกณฑ์ของเฟส 1), ค้นเครื่องหมายการค้า/โดเมน
 - **ถัดไป:** ข้อ 4 ต้นแบบ broker (Rust)
 - **สถานะ:** commit และ push แล้ว
