@@ -1,0 +1,28 @@
+# macOS
+.DS_Store
+
+# ค่าลับและค่าเฉพาะเครื่อง
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.claude/settings.local.json
+
+# Rust (broker)
+target/
+
+# หน้าตั้งค่า
+node_modules/
+dist/
+
+# ภาพระบบและ VM ที่บิลด์ออกมา
+*.iso
+*.img
+*.qcow2
+*.raw
+
+# editor / log
+.obsidian/workspace*
+*.swp
+*.log

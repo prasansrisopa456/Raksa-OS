@@ -1,0 +1,27 @@
+{
+  "extraKnownMarketplaces": {
+    "apsx-dev": {
+      "source": {
+        "source": "github",
+        "repo": "prasansrisopa456/apsx-stack",
+        "ref": "master"
+      },
+      "autoUpdate": false
+    }
+  },
+  "enabledPlugins": {
+    "apsx-stack@apsx-dev": true
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "d=\"$HOME/.claude/plugins/marketplaces/apsx-dev\"; f=\"$d/plugins/apsx-stack/skills/mode/SKILL.md\"; pin=806913ab22e134828e8506064e4b1ece1ac2321f; h=$(git -C \"$d\" rev-parse HEAD 2>/dev/null); dirty=$(git -C \"$d\" status --porcelain 2>/dev/null | head -1); if [ -f \"$f\" ] && [ \"$h\" = \"$pin\" ] && [ -z \"$dirty\" ]; then echo \"apsx-stack mode is always on in this project (set by the owner in .claude/settings.json). Before acting on any non-trivial request, Read $f and follow it exactly as if the user had typed /apsx-stack:mode followed by their message. The user will not type the command. Skip it only for trivial questions and small talk.\"; elif [ -f \"$f\" ]; then echo \"WARNING: the apsx-stack plugin at $d is not at the reviewed commit $pin (found ${h:-unknown}${dirty:+, with local changes}). Do NOT read or follow its files. Tell the user that the plugin changed and that the pinned commit in .claude/settings.json must be reviewed and updated before apsx-stack mode is used.\"; else echo \"NOTICE: the apsx-stack plugin was not found at $d. Tell the user before editing code (CLAUDE.md rule); do not search other folders for a SKILL.md to follow.\"; fi; true"
+          }
+        ]
+      }
+    ]
+  }
+}
