@@ -31,4 +31,4 @@ sleep 8
 try() { # ต้นทาง ปลายทาง พอร์ต
     if ip netns exec peer timeout 4 bash -c "exec 3<>/dev/tcp/$2/$3" 2>/dev/null; then echo open; else echo blocked; fi
 }
-echo "lan445=$(try lan 192.168.77.1 445) lan8080=$(try lan 192.168.77.1 8080) lan8081=$(try lan 192.168.77.1 8081) wan445=$(try wan 198.51.100.1 445)"
+echo "lan445=$(try lan 192.168.77.1 445) lan8080=$(try lan 192.168.77.1 8080) lan8081=$(try lan 192.168.77.1 8081) wan445=$(try wan 198.51.100.1 445) lan5232=$(try lan 192.168.77.1 5232) wan5232=$(try wan 198.51.100.1 5232)"

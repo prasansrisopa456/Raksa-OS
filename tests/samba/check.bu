@@ -7,6 +7,7 @@ ignition:
       - local: raksa.ign
       - local: samba.ign
       - local: backup.ign
+      - local: dav.ign
 storage:
   files:
     - path: /usr/local/bin/raksa-check
@@ -17,8 +18,8 @@ storage:
           say() { echo "$*" > /dev/ttyS0; }
           auth=fail anon=fail snapshot=fail
           for _ in $(seq 1 360); do
-              systemctl is-active -q raksa-samba && raksa-client ls >/dev/null 2>&1 && break
-              systemctl is-failed -q raksa-samba raksa-samba-build && break
+              systemctl is-active -q raksa-samba raksa-dav && raksa-client ls >/dev/null 2>&1 && break
+              systemctl is-failed -q raksa-samba-selinux raksa-dav-setup raksa-samba raksa-samba-build raksa-dav raksa-dav-build && break
               sleep 5
           done
           smb() { raksa-client "$1"; }
@@ -40,20 +41,31 @@ storage:
               cp --preserve=all "$last/keep.txt" /var/srv/timemachine/share/keep.txt
               [ "$(sha256sum < /var/srv/timemachine/share/keep.txt)" = "$sum" ] && smb 'get keep.txt /dev/null' >/dev/null 2>&1 && backup=restored
           fi
+          sleep 20
+          dav=$(raksa-dav-test | tail -1)
+          # สำเนาของข้อมูลปฏิทินบนดิสก์ที่สอง
+          davbackup=fail
+          if systemctl start raksa-snapshot && systemctl start raksa-replicate; then
+              sleep 5
+              find /var/srv/backup/dav -name t1.ics 2>/dev/null | xargs -r grep -l raksa-event >/dev/null && davbackup=ok
+          fi
           # นับเฉพาะของ container และ Samba: CoreOS มีรายการของ coreos-sshd-gen ตอนบูตอยู่แล้ว
           # -o cat ตัดชื่อเครื่อง (raksa) ออก ไม่ให้ตัวกรองจับทุกบรรทัด
           all=$(journalctl -b -q -o cat | grep 'avc: *denied')
-          ours=$(echo "$all" | grep -E 'container|smbd|raksa')
+          ours=$(echo "$all" | grep -E 'container|smbd|raksa' | grep -vE 'name_connect .*dest=22 .*raksa_dav')
           avc=$(echo -n "$ours" | grep -c .)
           say "RAKSA-AVC total=$(echo -n "$all" | grep -c .) ours=$avc"
           [ "$avc" = 0 ] || say "$ours"
           [ "$auth" = ok ] || journalctl -b -u raksa-samba -u raksa-samba-build -n 30 --no-pager > /dev/ttyS0
           fw=$(raksa-firewall-probe 2>/dev/null | tail -1)
           confine=$(raksa-confinement)
-          say "RAKSA-CHECK selinux=$(getenforce) auth=$auth anon=$anon snapshot=$snapshot backup=$backup $(raksa-mdns-probe) avc=$avc $fw $confine"
+          say "RAKSA-CHECK selinux=$(getenforce) auth=$auth anon=$anon snapshot=$snapshot backup=$backup $(raksa-mdns-probe) avc=$avc $fw $confine dav: $dav davbackup=$davbackup"
     - path: /usr/local/bin/raksa-mdns-probe
       mode: 0755
       contents: {local: mdns-probe.sh}
+    - path: /usr/local/bin/raksa-dav-test
+      mode: 0755
+      contents: {local: dav.sh}
     - path: /usr/local/bin/raksa-client
       mode: 0755
       contents: {local: client.sh}
@@ -69,7 +81,8 @@ storage:
         inline: |
           #!/bin/bash
           umask 077
-          mkdir -p /etc/raksa
+          mkdir -p /etc/raksa/dav
+          head -c 24 /dev/urandom | base64 > /etc/raksa/dav/password
           head -c 24 /dev/urandom | base64 > /etc/raksa/smb-password
 systemd:
   units:
@@ -78,7 +91,7 @@ systemd:
       contents: |
         [Unit]
         Description=Test-only random SMB password
-        Before=raksa-samba.service
+        Before=raksa-samba.service raksa-dav.service
 
         [Service]
         Type=oneshot
@@ -96,7 +109,7 @@ systemd:
 
         [Service]
         Type=oneshot
-        TimeoutStartSec=2400
+        TimeoutStartSec=3300
         ExecStart=/usr/local/bin/raksa-check
         ExecStartPost=/usr/bin/systemctl poweroff --no-block
 

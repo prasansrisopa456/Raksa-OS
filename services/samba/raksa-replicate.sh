@@ -9,19 +9,25 @@ mountpoint -q "$DST" || { echo "ดิสก์สำรองไม่ได้
 
 names() { find "$1" -mindepth 1 -maxdepth 1 -name '2*' -printf '%f\n' | sort; }
 
-# การรับที่ค้างครึ่งทางจะยังเขียนได้อยู่ ลบทิ้งเพื่อรับใหม่
-for n in $(names "$DST"); do
-    [ "$(btrfs property get -ts "$DST/$n" ro)" = ro=true ] || btrfs subvolume delete "$DST/$n"
-done
-
-parent=
-for n in $(names "$SRC"); do
-    if [ -d "$DST/$n" ]; then
+sync_dir() { # ต้นทาง ปลายทาง
+    local src=$1 dst=$2 parent= n
+    mkdir -p "$dst"
+    # การรับที่ค้างครึ่งทางจะยังเขียนได้อยู่ ลบทิ้งเพื่อรับใหม่
+    for n in $(names "$dst"); do
+        [ "$(btrfs property get -ts "$dst/$n" ro)" = ro=true ] || btrfs subvolume delete "$dst/$n"
+    done
+    for n in $(names "$src"); do
+        if [ -d "$dst/$n" ]; then
+            parent=$n
+            continue
+        fi
+        btrfs send ${parent:+-p "$src/$parent"} "$src/$n" | btrfs receive "$dst"
         parent=$n
-        continue
-    fi
-    btrfs send ${parent:+-p "$SRC/$parent"} "$SRC/$n" | btrfs receive "$DST"
-    parent=$n
-done
+    done
+    names "$dst" | head -n -"$KEEP" | while read -r old; do btrfs subvolume delete "$dst/$old"; done
+}
 
-names "$DST" | head -n -"$KEEP" | while read -r old; do btrfs subvolume delete "$DST/$old"; done
+sync_dir "$SRC" "$DST"
+if [ -d "${SRC}-dav" ]; then
+    sync_dir "${SRC}-dav" "$DST/dav"
+fi

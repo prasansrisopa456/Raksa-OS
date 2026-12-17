@@ -1,0 +1,4 @@
+[Build]
+ImageTag=localhost/raksa-dav
+SetWorkingDirectory=/etc/raksa/radicale
+File=Containerfile

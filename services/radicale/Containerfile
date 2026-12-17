@@ -1,0 +1,15 @@
+# ตรึงฐานด้วย digest และแพ็กเกจด้วย checksum (rpms.lock) — สร้างใหม่ด้วย lock.sh
+FROM registry.fedoraproject.org/fedora:43@sha256:540a478fc25d266a6c63f13050b6dfd6232e9937c8af9025e7eb3c4e6e7d8a51
+COPY rpms.lock /tmp/rpms.lock
+RUN set -e; mkdir /tmp/rpms; cd /tmp/rpms; \
+    while read -r sum url; do \
+        curl -sSfL --retry 3 -O "$url"; \
+        echo "$sum  ${url##*/}" | sha256sum -c --quiet -; \
+    done < /tmp/rpms.lock; \
+    rpm -Uh --nosignature ./*.rpm; \
+    cd /; rm -rf /tmp/rpms /tmp/rpms.lock; \
+    useradd -u 1001 -M -s /usr/sbin/nologin dav
+COPY config /etc/radicale/raksa.conf
+COPY entrypoint.sh /usr/local/bin/entrypoint
+USER 1001
+ENTRYPOINT ["/bin/sh", "/usr/local/bin/entrypoint"]

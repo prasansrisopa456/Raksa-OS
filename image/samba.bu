@@ -53,7 +53,8 @@ systemd:
         [Service]
         Type=oneshot
         RemainAfterExit=yes
-        ExecStart=/usr/sbin/semodule -i /etc/raksa/selinux/raksa_samba.cil /usr/share/udica/templates/base_container.cil
+        # semodule ไม่รอคิว ถ้าเรียกพร้อมกันจะล้ม: ทุกหน่วยของเราต้องผ่าน lock เดียวกัน
+        ExecStart=/usr/bin/flock /run/raksa-semodule.lock /usr/sbin/semodule -i /etc/raksa/selinux/raksa_samba.cil /usr/share/udica/templates/base_container.cil
     - name: raksa-samba-data.service
       contents: |
         [Unit]

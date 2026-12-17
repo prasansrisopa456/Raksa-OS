@@ -1,0 +1,26 @@
+[server]
+hosts = 0.0.0.0:5232
+ssl = True
+certificate = /etc/raksa-dav/cert.pem
+key = /etc/raksa-dav/key.pem
+max_connections = 20
+max_content_length = 5000000
+
+[auth]
+type = htpasswd
+htpasswd_filename = /tmp/users
+htpasswd_encryption = bcrypt
+# หน่วงเมื่อรหัสผิด กันการเดารัว
+delay = 2
+
+[rights]
+type = owner_only
+
+[storage]
+filesystem_folder = /data
+
+[web]
+type = none
+
+[logging]
+level = warning

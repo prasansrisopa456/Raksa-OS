@@ -1,0 +1,8 @@
+; กัก Radicale: ฟังได้อย่างเดียว เปิดการเชื่อมต่อออกไม่ได้ ไม่มี capability
+(block raksa_dav
+    (blockinherit container)
+    (allow process self (tcp_socket (create bind listen accept read write getattr setattr getopt setopt shutdown ioctl lock append)))
+    (allow process unreserved_port_t (tcp_socket (name_bind)))
+    (allow process node_t (tcp_socket (node_bind)))
+    (allow process node_t (node (tcp_recv tcp_send recvfrom sendto)))
+)

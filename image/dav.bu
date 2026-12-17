@@ -1,0 +1,40 @@
+# ปฏิทินและรายชื่อ (Radicale) — ใช้คู่กับ samba.bu (ดิสก์ข้อมูลเดียวกัน คนละ subvolume)
+# รหัสผ่านไม่อยู่ในภาพ: ผู้ดูแลวาง /etc/raksa/dav/password เอง
+variant: fcos
+version: 1.5.0
+storage:
+  files:
+    - path: /etc/raksa/radicale/Containerfile
+      contents: {local: services/radicale/Containerfile}
+    - path: /etc/raksa/radicale/rpms.lock
+      contents: {local: services/radicale/rpms.lock}
+    - path: /etc/raksa/radicale/config
+      contents: {local: services/radicale/config}
+    - path: /etc/raksa/radicale/entrypoint.sh
+      contents: {local: services/radicale/entrypoint.sh}
+    - path: /etc/containers/systemd/raksa-dav.build
+      contents: {local: services/radicale/raksa-dav.build}
+    - path: /etc/containers/systemd/raksa-dav.container
+      contents: {local: services/radicale/raksa-dav.container}
+    - path: /usr/local/bin/raksa-dav-setup
+      mode: 0755
+      contents: {local: services/radicale/setup.sh}
+    - path: /etc/raksa/selinux/raksa_dav.cil
+      contents: {local: policy/selinux/raksa_dav.cil}
+    - path: /etc/raksa/firewall.d/dav.nft
+      contents: {local: services/radicale/firewall.nft}
+    - path: /etc/systemd/dnssd/raksa-caldav.dnssd
+      contents: {local: services/radicale/caldav.dnssd}
+    - path: /etc/systemd/dnssd/raksa-carddav.dnssd
+      contents: {local: services/radicale/carddav.dnssd}
+systemd:
+  units:
+    - name: raksa-dav-setup.service
+      contents: |
+        [Unit]
+        Description=Prepare Radicale data, TLS and SELinux policy
+        RequiresMountsFor=/var/srv/timemachine
+
+        [Service]
+        Type=oneshot
+        ExecStart=/usr/local/bin/raksa-dav-setup

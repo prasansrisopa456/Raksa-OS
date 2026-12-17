@@ -1,0 +1,4 @@
+[Service]
+Name=%H
+Type=_caldavs._tcp
+Port=5232

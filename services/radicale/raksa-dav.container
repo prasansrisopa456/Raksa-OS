@@ -1,0 +1,25 @@
+[Unit]
+Description=Raksa calendar and contacts (Radicale)
+Requires=raksa-dav-setup.service raksa-firewall.service
+After=raksa-dav-setup.service raksa-firewall.service
+ConditionPathExists=/etc/raksa/dav/password
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Container]
+Image=raksa-dav.build
+ContainerName=raksa-dav
+SecurityLabelType=raksa_dav.process
+PublishPort=5232:5232
+Volume=/var/srv/timemachine/dav:/data:Z
+Volume=/etc/raksa/dav:/etc/raksa-dav:ro,Z
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=all
+
+[Service]
+Restart=on-failure
+TimeoutStartSec=1800
+
+[Install]
+WantedBy=multi-user.target

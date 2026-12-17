@@ -15,7 +15,8 @@ up)
         butane --strict --files-dir /src /src/image/raksa.bu -o $W/raksa.ign
         butane --strict --files-dir /src /src/image/samba.bu -o $W/samba.ign
         butane --strict --files-dir /src /src/image/backup.bu -o $W/backup.ign
-        printf "variant: fcos\nversion: 1.5.0\nignition: {config: {merge: [{local: raksa.ign}, {local: samba.ign}, {local: backup.ign}]}}\npasswd: {users: [{name: core, ssh_authorized_keys: [\"%s\"]}]}\n" "$(cat /root/.ssh/id_ed25519.pub)" > $W/dev.bu
+        butane --strict --files-dir /src /src/image/dav.bu -o $W/dav.ign
+        printf "variant: fcos\nversion: 1.5.0\nignition: {config: {merge: [{local: raksa.ign}, {local: samba.ign}, {local: backup.ign}, {local: dav.ign}]}}\npasswd: {users: [{name: core, ssh_authorized_keys: [\"%s\"]}]}\n" "$(cat /root/.ssh/id_ed25519.pub)" > $W/dev.bu
         butane --strict --files-dir $W $W/dev.bu -o $W/dev.ign
         BASE=$(find /cache -name "fedora-coreos-*-qemu.x86_64.qcow2" | sort -V | tail -1)
         qemu-img create -q -f qcow2 -F qcow2 -b $BASE $W/disk.qcow2

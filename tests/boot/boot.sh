@@ -11,7 +11,7 @@ SUITE=${1:-boot}
 DATA_DISK=()
 case $SUITE in
     boot) EXPECT="RAKSA-CHECK selinux=Enforcing secureboot=1 tpm=yes host=raksa" ;;
-    samba) EXPECT="RAKSA-CHECK selinux=Enforcing auth=ok anon=denied snapshot=restored backup=restored mdns=found avc=0 lan445=open lan8080=blocked lan8081=blocked wan445=blocked label=raksa_samba.process out=denied listen=denied" ;;
+    samba) EXPECT="RAKSA-CHECK selinux=Enforcing auth=ok anon=denied snapshot=restored backup=restored mdns=found avc=0 lan445=open lan8080=blocked lan8081=blocked wan445=blocked lan5232=open wan5232=blocked label=raksa_samba.process out=denied listen=denied dav: event=ok anon=denied wrongpw=denied label=raksa_dav.process out=denied davbackup=ok" ;;
     *) echo "ไม่รู้จักชุดทดสอบ: $SUITE" >&2; exit 2 ;;
 esac
 
@@ -19,6 +19,7 @@ butane --strict --files-dir /src /src/image/raksa.bu -o "$WORK/raksa.ign"
 if [ "$SUITE" = samba ]; then
     butane --strict --files-dir /src /src/image/samba.bu -o "$WORK/samba.ign"
     butane --strict --files-dir /src /src/image/backup.bu -o "$WORK/backup.ign"
+    butane --strict --files-dir /src /src/image/dav.bu -o "$WORK/dav.ign"
     qemu-img create -q -f qcow2 "$WORK/data.qcow2" 10G
     qemu-img create -q -f qcow2 "$WORK/backup.qcow2" 10G
     DATA_DISK=(-drive if=none,id=data,format=qcow2,file="$WORK/data.qcow2" -device virtio-blk-pci,drive=data,serial=raksadata
