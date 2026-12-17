@@ -6,8 +6,20 @@ storage:
     - device: /dev/disk/by-id/virtio-raksabackup
       partitions:
         - label: raksabackup
+  # เข้ารหัสทั้งดิสก์ กุญแจเก็บใน TPM ผูกกับสถานะ Secure Boot (PCR 7)
+  luks:
+    - name: raksabackup
+      device: /dev/disk/by-partlabel/raksabackup
+      label: raksabackup-luks
+      # ไม่ล้างดิสก์ที่มีข้อมูลอยู่แล้ว
+      wipe_volume: false
+      clevis:
+        custom:
+          needs_network: false
+          pin: tpm2
+          config: '{"pcr_bank":"sha256","pcr_ids":"7"}'
   filesystems:
-    - device: /dev/disk/by-partlabel/raksabackup
+    - device: /dev/mapper/raksabackup
       format: btrfs
       path: /var/srv/backup
       with_mount_unit: true

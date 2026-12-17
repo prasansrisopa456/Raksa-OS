@@ -16,6 +16,13 @@ storage:
         inline: |
           #!/bin/bash
           say() { echo "$*" > /dev/ttyS0; }
+          # รีบูตหนึ่งรอบก่อน: บูตแรก Ignition เป็นคนเปิดดิสก์ บูตถัดไปต้องปลดล็อกเองด้วย TPM
+          if [ ! -e /var/lib/raksa-rebooted ]; then
+              touch /var/lib/raksa-rebooted
+              sync
+              systemctl reboot
+              exit 1
+          fi
           auth=fail anon=fail snapshot=fail
           for _ in $(seq 1 360); do
               systemctl is-active -q raksa-samba raksa-dav && raksa-client ls >/dev/null 2>&1 && break
@@ -56,10 +63,14 @@ storage:
           avc=$(echo -n "$ours" | grep -c .)
           say "RAKSA-AVC total=$(echo -n "$all" | grep -c .) ours=$avc"
           [ "$avc" = 0 ] || say "$ours"
+          disk=$(raksa-disk-test | tail -1)
           [ "$auth" = ok ] || journalctl -b -u raksa-samba -u raksa-samba-build -n 30 --no-pager > /dev/ttyS0
           fw=$(raksa-firewall-probe 2>/dev/null | tail -1)
           confine=$(raksa-confinement)
-          say "RAKSA-CHECK selinux=$(getenforce) auth=$auth anon=$anon snapshot=$snapshot backup=$backup $(raksa-mdns-probe) avc=$avc $fw $confine dav: $dav davbackup=$davbackup"
+          say "RAKSA-CHECK selinux=$(getenforce) auth=$auth anon=$anon snapshot=$snapshot backup=$backup $(raksa-mdns-probe) avc=$avc $fw $confine dav: $dav davbackup=$davbackup $disk"
+    - path: /usr/local/bin/raksa-disk-test
+      mode: 0755
+      contents: {local: disk.sh}
     - path: /usr/local/bin/raksa-mdns-probe
       mode: 0755
       contents: {local: mdns-probe.sh}
@@ -112,6 +123,7 @@ systemd:
         TimeoutStartSec=3300
         ExecStart=/usr/local/bin/raksa-check
         ExecStartPost=/usr/bin/systemctl poweroff --no-block
+        # บูตแรกจบด้วยการรีบูต (exit 1) จึงไม่สั่งปิดเครื่อง
 
         [Install]
         WantedBy=multi-user.target

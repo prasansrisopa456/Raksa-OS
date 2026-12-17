@@ -15,7 +15,7 @@ A Linux-based operating system that treats every app and AI agent as untrusted f
 | Server image: SELinux, Secure Boot, TPM2, firewall | ✅ Passes boot tests |
 | File sharing and Time Machine (Samba) · second-disk copy | ✅ Passes in a VM · not tried with a real Mac |
 | Calendar and contacts (Radicale) | ✅ Passes in a VM · not tried with real devices |
-| Data and backup disk encryption (LUKS + TPM2) | 🚧 Being tested |
+| Data and backup disk encryption (LUKS + TPM2) | ✅ Passes in a VM · protects a removed disk, not a stolen machine |
 | GNOME desktop with default apps | ✅ Boots and installs all apps in a VM · not yet used by hand |
 | Flathub app store (verified developers only) | 🚧 Configured, store screen not checked |
 | App permissions restricted by default | 🚧 Passes in a container, not yet in a booted system |

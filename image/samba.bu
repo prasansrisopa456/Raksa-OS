@@ -7,8 +7,20 @@ storage:
     - device: /dev/disk/by-id/virtio-raksadata
       partitions:
         - label: raksadata
+  # เข้ารหัสทั้งดิสก์ กุญแจเก็บใน TPM ผูกกับสถานะ Secure Boot (PCR 7)
+  luks:
+    - name: raksadata
+      device: /dev/disk/by-partlabel/raksadata
+      label: raksadata-luks
+      # ไม่ล้างดิสก์ที่มีข้อมูลอยู่แล้ว
+      wipe_volume: false
+      clevis:
+        custom:
+          needs_network: false
+          pin: tpm2
+          config: '{"pcr_bank":"sha256","pcr_ids":"7"}'
   filesystems:
-    - device: /dev/disk/by-partlabel/raksadata
+    - device: /dev/mapper/raksadata
       format: btrfs
       path: /var/srv/timemachine
       with_mount_unit: true
@@ -40,6 +52,9 @@ storage:
       contents: {local: services/samba/raksa-samba.build}
     - path: /etc/containers/systemd/raksa-samba.container
       contents: {local: services/samba/raksa-samba.container}
+    - path: /usr/local/bin/raksa-recovery-key
+      mode: 0755
+      contents: {local: services/disk/raksa-recovery-key.sh}
     - path: /usr/local/bin/raksa-snapshot
       mode: 0755
       contents: {local: services/samba/raksa-snapshot.sh}
