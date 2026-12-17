@@ -2,35 +2,31 @@
 variant: fcos
 version: 1.5.0
 storage:
-  disks:
-    - device: /dev/disk/by-id/virtio-raksabackup
-      partitions:
-        - label: raksabackup
-  # เข้ารหัสทั้งดิสก์ กุญแจเก็บใน TPM ผูกกับสถานะ Secure Boot (PCR 7)
-  luks:
-    - name: raksabackup
-      device: /dev/disk/by-partlabel/raksabackup
-      label: raksabackup-luks
-      # ไม่ล้างดิสก์ที่มีข้อมูลอยู่แล้ว
-      wipe_volume: false
-      clevis:
-        custom:
-          needs_network: false
-          pin: tpm2
-          config: '{"pcr_bank":"sha256","pcr_ids":"7"}'
-  filesystems:
-    - device: /dev/mapper/raksabackup
-      format: btrfs
-      path: /var/srv/backup
-      with_mount_unit: true
-      wipe_filesystem: false
-      label: raksabackup
   files:
     - path: /usr/local/bin/raksa-replicate
       mode: 0755
       contents: {local: services/samba/raksa-replicate.sh}
 systemd:
   units:
+    - name: var-srv-backup.mount
+      enabled: true
+      contents: |
+        [Unit]
+        Description=Encrypted disk raksabackup
+        Requires=raksa-disk@raksabackup.service
+        After=raksa-disk@raksabackup.service
+        # ไม่ผูกกับ local-fs: ปลดล็อกไม่ได้ต้องไม่ลากเครื่องเข้าโหมดฉุกเฉิน
+        DefaultDependencies=no
+        Conflicts=umount.target
+        Before=umount.target
+
+        [Mount]
+        What=/dev/mapper/raksabackup
+        Where=/var/srv/backup
+        Type=btrfs
+
+        [Install]
+        WantedBy=multi-user.target
     - name: raksa-replicate.service
       contents: |
         [Unit]

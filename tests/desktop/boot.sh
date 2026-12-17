@@ -8,6 +8,8 @@ qemu-img create -q -f qcow2 -F raw -b /out/disk.raw "$W/disk.qcow2"
 swtpm socket --tpm2 --tpmstate dir="$W/tpm" --ctrl type=unixio,path="$W/tpm.sock" --daemon
 ACCEL=(-accel tcg,thread=multi -cpu max)
 [ -w /dev/kvm ] && ACCEL=(-accel kvm -cpu host)
+# ลบ log เก่า ไม่งั้น QEMU ที่เปิดไม่ขึ้นจะได้ผลของรอบก่อนมาแทน
+rm -f /cache/serial.log
 timeout "${BOOT_TIMEOUT:-3600}" qemu-system-x86_64 -machine q35,smm=on "${ACCEL[@]}" -smp 6 -m 4096 \
     -display none -vga virtio \
     -global driver=cfi.pflash01,property=secure,value=on \

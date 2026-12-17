@@ -1,0 +1,49 @@
+# ใช้เฉพาะตอนทดสอบ: บูตแรกเขียนไฟล์ลงดิสก์ข้อมูล · บูตหลังติดตั้ง OS ใหม่ต้องอ่านไฟล์เดิมได้
+variant: fcos
+version: 1.5.0
+ignition:
+  config:
+    merge:
+      - local: raksa.ign
+      - local: samba.ign
+      - local: backup.ign
+storage:
+  files:
+    - path: /usr/local/bin/raksa-check
+      mode: 0755
+      contents:
+        inline: |
+          #!/bin/bash
+          say() { echo "$*" > /dev/ttyS0; }
+          for _ in $(seq 1 60); do
+              mountpoint -q /var/srv/timemachine && mountpoint -q /var/srv/backup && break
+              sleep 5
+          done
+          ids=$(cryptsetup luksUUID /dev/disk/by-partlabel/raksadata):$(cryptsetup luksUUID /dev/disk/by-partlabel/raksabackup)
+          if ! mountpoint -q /var/srv/timemachine || ! mountpoint -q /var/srv/backup; then
+              say "RAKSA-CHECK reinstall=not-mounted"
+          elif [ ! -e /var/srv/timemachine/canary ]; then
+              echo "$ids" > /var/srv/timemachine/canary
+              cp /var/srv/timemachine/canary /var/srv/backup/canary
+              sync
+              say "RAKSA-CHECK reinstall=first"
+          elif [ "$(cat /var/srv/timemachine/canary)" = "$ids" ] && [ "$(cat /var/srv/backup/canary)" = "$ids" ]; then
+              say "RAKSA-CHECK reinstall=data-kept"
+          else
+              say "RAKSA-CHECK reinstall=changed"
+          fi
+systemd:
+  units:
+    - name: raksa-check.service
+      enabled: true
+      contents: |
+        [Unit]
+        Description=Report checks and power off
+
+        [Service]
+        Type=oneshot
+        ExecStart=/usr/local/bin/raksa-check
+        ExecStartPost=/usr/bin/systemctl poweroff --no-block
+
+        [Install]
+        WantedBy=multi-user.target

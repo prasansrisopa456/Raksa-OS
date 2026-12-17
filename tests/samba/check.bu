@@ -18,6 +18,8 @@ storage:
           say() { echo "$*" > /dev/ttyS0; }
           # รีบูตหนึ่งรอบก่อน: บูตแรก Ignition เป็นคนเปิดดิสก์ บูตถัดไปต้องปลดล็อกเองด้วย TPM
           if [ ! -e /var/lib/raksa-rebooted ]; then
+              # รอเตรียมดิสก์ให้เสร็จก่อน ไม่งั้นรีบูตจะตัดกลางทาง (กรณีนั้นทดสอบแยกใน disk.sh)
+              systemctl start raksa-disk@raksadata raksa-disk@raksabackup
               touch /var/lib/raksa-rebooted
               sync
               systemctl reboot

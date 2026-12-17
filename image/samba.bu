@@ -1,32 +1,9 @@
 # บริการแรก: Samba + Time Machine — ต้องมีดิสก์ข้อมูลแยกชื่อ raksadata
+# ดิสก์ข้อมูลเข้ารหัส LUKS + TPM2 (ดู services/disk/raksa-disk.sh)
 # รหัสผ่านไม่อยู่ในภาพ: ผู้ดูแลวางไฟล์ /etc/raksa/smb-password (โหมด 0600) เอง
 variant: fcos
 version: 1.5.0
 storage:
-  disks:
-    - device: /dev/disk/by-id/virtio-raksadata
-      partitions:
-        - label: raksadata
-  # เข้ารหัสทั้งดิสก์ กุญแจเก็บใน TPM ผูกกับสถานะ Secure Boot (PCR 7)
-  luks:
-    - name: raksadata
-      device: /dev/disk/by-partlabel/raksadata
-      label: raksadata-luks
-      # ไม่ล้างดิสก์ที่มีข้อมูลอยู่แล้ว
-      wipe_volume: false
-      clevis:
-        custom:
-          needs_network: false
-          pin: tpm2
-          config: '{"pcr_bank":"sha256","pcr_ids":"7"}'
-  filesystems:
-    - device: /dev/mapper/raksadata
-      format: btrfs
-      path: /var/srv/timemachine
-      with_mount_unit: true
-      # ไม่ล้างดิสก์ที่มีข้อมูลอยู่แล้ว
-      wipe_filesystem: false
-      label: raksadata
   files:
     - path: /etc/raksa/selinux/raksa_samba.cil
       contents: {local: policy/selinux/raksa_samba.cil}
@@ -52,6 +29,9 @@ storage:
       contents: {local: services/samba/raksa-samba.build}
     - path: /etc/containers/systemd/raksa-samba.container
       contents: {local: services/samba/raksa-samba.container}
+    - path: /usr/local/bin/raksa-disk
+      mode: 0755
+      contents: {local: services/disk/raksa-disk.sh}
     - path: /usr/local/bin/raksa-recovery-key
       mode: 0755
       contents: {local: services/disk/raksa-recovery-key.sh}
@@ -60,6 +40,34 @@ storage:
       contents: {local: services/samba/raksa-snapshot.sh}
 systemd:
   units:
+    - name: raksa-disk@.service
+      contents: |
+        [Unit]
+        Description=Unlock or prepare the encrypted disk %i
+
+        [Service]
+        Type=oneshot
+        RemainAfterExit=yes
+        ExecStart=/usr/local/bin/raksa-disk %i
+    - name: var-srv-timemachine.mount
+      enabled: true
+      contents: |
+        [Unit]
+        Description=Encrypted disk raksadata
+        Requires=raksa-disk@raksadata.service
+        After=raksa-disk@raksadata.service
+        # ไม่ผูกกับ local-fs: ปลดล็อกไม่ได้ต้องไม่ลากเครื่องเข้าโหมดฉุกเฉิน
+        DefaultDependencies=no
+        Conflicts=umount.target
+        Before=umount.target
+
+        [Mount]
+        What=/dev/mapper/raksadata
+        Where=/var/srv/timemachine
+        Type=btrfs
+
+        [Install]
+        WantedBy=multi-user.target
     - name: raksa-samba-selinux.service
       contents: |
         [Unit]
