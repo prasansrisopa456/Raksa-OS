@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/assets/ja/banner.svg" alt="Raksa OS — AI 時代の安全な Linux OS" width="100%"></p>
 
-<p align="center">[ไทย](README.md) · [English](README.en.md) · **日本語** · [简体中文](README.zh-CN.md) · [Русский](README.ru.md)</p>
+<p align="center"><a href="README.md">ไทย</a> · <a href="README.en.md">English</a> · <strong>日本語</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ru.md">Русский</a></p>
 
 # Raksa OS
 

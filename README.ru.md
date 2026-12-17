@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/assets/ru/banner.svg" alt="Raksa OS — Защищённая Linux-система для эпохи ИИ" width="100%"></p>
 
-<p align="center">[ไทย](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · **Русский**</p>
+<p align="center"><a href="README.md">ไทย</a> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a> · <a href="README.zh-CN.md">简体中文</a> · <strong>Русский</strong></p>
 
 # Raksa OS
 
