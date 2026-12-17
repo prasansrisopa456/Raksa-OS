@@ -1,0 +1,16 @@
+[Unit]
+Description=Raksa: install default apps from Flathub
+Wants=network-online.target
+After=network-online.target
+# เครื่องที่ยังไม่มีเน็ตต้องลองใหม่ได้เรื่อย ๆ
+StartLimitIntervalSec=0
+
+[Service]
+# exec ไม่ใช่ oneshot: ดาวน์โหลดหลาย GB ต้องไม่ขวางการบูต
+Type=exec
+ExecStart=/usr/bin/flatpak preinstall --system -y --noninteractive
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=multi-user.target

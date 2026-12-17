@@ -1,0 +1,29 @@
+# โปรแกรมเริ่มต้นของเดสก์ท็อป · ผู้ใช้ลบได้ และจะไม่ถูกติดตั้งกลับ
+# Firefox, ร้านแอป, ไฟล์, เทอร์มินัล, ตั้งค่า ติดมากับฐานระบบแล้ว
+
+[Flatpak Preinstall org.mozilla.thunderbird]
+Branch=stable
+
+[Flatpak Preinstall org.libreoffice.LibreOffice]
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Papers]
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Loupe]
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Showtime]
+Branch=stable
+
+[Flatpak Preinstall org.gnome.TextEditor]
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Calculator]
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Calendar]
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Contacts]
+Branch=stable

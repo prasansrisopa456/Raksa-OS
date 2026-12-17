@@ -4,7 +4,7 @@ After=gdm.service
 
 [Service]
 Type=oneshot
-TimeoutStartSec=1200
+TimeoutStartSec=3000
 ExecStart=/usr/bin/raksa-check
 ExecStartPost=/usr/bin/systemctl poweroff --no-block
 

@@ -11,7 +11,7 @@
 
 | งาน | โปรแกรม | ที่มา |
 | --- | --- | --- |
-| เว็บ | Firefox | Flatpak |
+| เว็บ | Firefox | ติดมากับฐานระบบ |
 | อีเมล | Thunderbird | Flatpak |
 | เอกสาร | LibreOffice | Flatpak |
 | PDF, รูป, วิดีโอ | Papers, Loupe, Showtime | Flatpak |
@@ -31,4 +31,12 @@
 
 จนกว่าเฟส 5 จะเสร็จ แอปจากร้านได้สิทธิ์ตามที่ Flatpak ประกาศ **ไม่ผ่าน broker ของ Raksa** บางแอปขอเข้าถึงไฟล์ทั้ง home
 
-_อัปเดต: 2026-12-17_
+## เฟส 2–3: เขียนแล้ว ยังไม่ผ่านการบูตจริง
+
+- `image/desktop/raksa.preinstall` + `raksa-preinstall.service`: `flatpak preinstall` ตอนบูตครั้งแรก ล้มแล้วลองใหม่ทุก 60 วินาที
+- `image/desktop/flathub.flatpakrepo`: ไฟล์ทางการ + `Subset=verified` · ปิด `flatpak-add-fedora-repos.service`
+- ทดสอบใน container (Flathub จริง): เหลือร้านเดียว `flathub:verified` · ลงครบ 9/9 (5.3 GB) · ลบแล้วไม่ถูกลงกลับ
+- เห็น `bwrap: Creating new namespace failed` ตอนติดตั้งใน container — คาดว่าเกิดจาก container บนตัวจำลอง **ยังไม่พิสูจน์** ต้องดูใน VM
+- ยังไม่ได้ทดสอบ: บริการทำงานตอนบูต (ชุดบูตเดสก์ท็อปตรวจ `apps=9/9 store=flathub:verified`), หน้าร้านแอป GNOME Software
+
+: 2026-12-17_

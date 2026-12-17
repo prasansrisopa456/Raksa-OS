@@ -8,7 +8,7 @@ qemu-img create -q -f qcow2 -F raw -b /out/disk.raw "$W/disk.qcow2"
 swtpm socket --tpm2 --tpmstate dir="$W/tpm" --ctrl type=unixio,path="$W/tpm.sock" --daemon
 ACCEL=(-accel tcg,thread=multi -cpu max)
 [ -w /dev/kvm ] && ACCEL=(-accel kvm -cpu host)
-timeout "${BOOT_TIMEOUT:-2400}" qemu-system-x86_64 -machine q35,smm=on "${ACCEL[@]}" -smp 6 -m 4096 \
+timeout "${BOOT_TIMEOUT:-3600}" qemu-system-x86_64 -machine q35,smm=on "${ACCEL[@]}" -smp 6 -m 4096 \
     -display none -vga virtio \
     -global driver=cfi.pflash01,property=secure,value=on \
     -drive if=pflash,format=qcow2,unit=0,readonly=on,file="$FW/OVMF_CODE_4M.secboot.qcow2" \
@@ -18,7 +18,7 @@ timeout "${BOOT_TIMEOUT:-2400}" qemu-system-x86_64 -machine q35,smm=on "${ACCEL[
     -monitor none -serial file:/cache/serial.log || echo "qemu exited with $?"
 RESULT=$(grep -a -o 'RAKSA-CHECK .*' /cache/serial.log | tr -d '\r' | tail -1 || true)
 echo "${RESULT:-no RAKSA-CHECK line}"
-if [ "$RESULT" = "RAKSA-CHECK selinux=Enforcing secureboot=1 tpm=yes gdm=ok firewall=drop" ]; then
+if [ "$RESULT" = "RAKSA-CHECK selinux=Enforcing secureboot=1 tpm=yes gdm=ok firewall=drop apps=9/9 store=flathub:verified" ]; then
     echo PASS
 else
     echo FAIL; tail -40 /cache/serial.log; exit 1

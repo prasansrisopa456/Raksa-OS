@@ -9,7 +9,7 @@ permissions:
 jobs:
   boot:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: เปิดพื้นที่ดิสก์ (ภาพเดสก์ท็อปใหญ่) และสิทธิ์ KVM

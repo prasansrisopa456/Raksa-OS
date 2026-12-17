@@ -1,5 +1,7 @@
 # การตัดสินใจ
 
+- 2026-12-17 · Firefox ใช้ตัว rpm ในฐาน Silverblue (อัปเดตพร้อมภาพ ไม่ลงซ้ำเป็น Flatpak) · โปรแกรมเริ่มต้นอื่นลงด้วย `flatpak preinstall` จาก Flathub ชุด verified
+
 ที่มา: เอกสารออกแบบใน [docs/](../docs/) หัวข้อ "การตัดสินใจที่ตกลงแล้ว"
 
 - ฐานระบบ: Fedora CoreOS

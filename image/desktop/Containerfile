@@ -3,6 +3,12 @@
 FROM quay.io/fedora-ostree-desktops/silverblue:45@sha256:3180df28523d51b9bf29c1faa71b0a66ccf725562afa4737c4def7be3fec3c91
 COPY policy/nftables/raksa.nft /etc/raksa/firewall.nft
 COPY image/desktop/raksa-firewall.service /usr/lib/systemd/system/raksa-firewall.service
+# ร้านแอป: Flathub เฉพาะแอปที่ผู้พัฒนายืนยันตัวแล้ว และไม่เพิ่ม repo อื่นตอนบูต
+COPY image/desktop/flathub.flatpakrepo /etc/flatpak/remotes.d/flathub.flatpakrepo
+COPY image/desktop/raksa.preinstall /usr/share/flatpak/preinstall.d/raksa.preinstall
+COPY image/desktop/raksa-preinstall.service /usr/lib/systemd/system/raksa-preinstall.service
 RUN mkdir -p /etc/raksa/firewall.d \
+    && systemctl enable raksa-preinstall.service \
+    && systemctl mask flatpak-add-fedora-repos.service \
     && systemctl enable raksa-firewall.service \
     && echo raksa > /etc/hostname

@@ -10,5 +10,16 @@ fw=missing
 nft list chain inet raksa input 2>/dev/null | grep -q 'policy drop' && fw=drop
 tpm=no
 [ -c /dev/tpm0 ] && tpm=yes
-echo "RAKSA-CHECK selinux=$(getenforce) secureboot=${sb:-none} tpm=$tpm gdm=$gdm firewall=$fw" > /dev/ttyS0
+# โปรแกรมเริ่มต้นโหลดจาก Flathub ตอนบูตครั้งแรก: รอจนครบ
+want=$(sed -n 's/^\[Flatpak Preinstall \(.*\)\]$/\1/p' /usr/share/flatpak/preinstall.d/raksa.preinstall)
+total=$(echo "$want" | wc -l)
+count() { n=0; for a in $want; do flatpak info --system "$a" >/dev/null 2>&1 && n=$((n+1)); done; echo $n; }
+for _ in $(seq 1 180); do
+    [ "$(count)" = "$total" ] && break
+    sleep 10
+done
+# ต้องมีร้านเดียว คือ Flathub ชุด verified
+store=$(flatpak remotes --system --columns=name,subset | tr -s ' \t\n' ':')
+echo "RAKSA-CHECK selinux=$(getenforce) secureboot=${sb:-none} tpm=$tpm gdm=$gdm firewall=$fw apps=$(count)/$total store=${store%:}" > /dev/ttyS0
+[ "$(count)" = "$total" ] || journalctl -b -u raksa-preinstall -n 20 --no-pager > /dev/ttyS0
 [ "$gdm" = ok ] || journalctl -b -u gdm -n 30 --no-pager > /dev/ttyS0
