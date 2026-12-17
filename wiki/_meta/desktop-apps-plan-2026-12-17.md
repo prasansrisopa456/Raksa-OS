@@ -22,7 +22,7 @@
 ## เฟส
 
 1. [x] ภาพเดสก์ท็อปบูตใน VM: SELinux enforcing, Secure Boot
-2. [ ] ติดตั้งโปรแกรมพื้นฐานจากรายการตอนติดตั้งเครื่อง
+2. [x] ติดตั้งโปรแกรมพื้นฐานจากรายการตอนติดตั้งเครื่อง
 3. [ ] ร้านแอป + Flathub เฉพาะชุดที่ผ่านการยืนยันผู้พัฒนา (verified) เป็นค่าเริ่มต้น
 4. [ ] จำกัดสิทธิ์ Flatpak เป็นค่าเริ่มต้น และแสดงสิทธิ์ก่อนติดตั้ง
 5. [ ] ให้สิทธิ์ผ่าน broker ของ Raksa (ต้องมี interface แบบ xdg-desktop-portal ก่อน)
@@ -31,12 +31,13 @@
 
 จนกว่าเฟส 5 จะเสร็จ แอปจากร้านได้สิทธิ์ตามที่ Flatpak ประกาศ **ไม่ผ่าน broker ของ Raksa** บางแอปขอเข้าถึงไฟล์ทั้ง home
 
-## เฟส 2–3: เขียนแล้ว ยังไม่ผ่านการบูตจริง
+## เฟส 2–3: บูตจริงผ่านบน CI (`91ca8c1`) · หน้าร้านแอปยังไม่ได้ลอง
 
 - `image/desktop/raksa.preinstall` + `raksa-preinstall.service`: `flatpak preinstall` ตอนบูตครั้งแรก ล้มแล้วลองใหม่ทุก 60 วินาที
 - `image/desktop/flathub.flatpakrepo`: ไฟล์ทางการ + `Subset=verified` · ปิด `flatpak-add-fedora-repos.service`
 - ทดสอบใน container (Flathub จริง): เหลือร้านเดียว `flathub:verified` · ลงครบ 9/9 (5.3 GB) · ลบแล้วไม่ถูกลงกลับ
 - เห็น `bwrap: Creating new namespace failed` ตอนติดตั้งใน container — คาดว่าเกิดจาก container บนตัวจำลอง **ยังไม่พิสูจน์** ต้องดูใน VM
-- ยังไม่ได้ทดสอบ: บริการทำงานตอนบูต (ชุดบูตเดสก์ท็อปตรวจ `apps=9/9 store=flathub:verified`), หน้าร้านแอป GNOME Software
+- CI `91ca8c1` ผ่าน: บูตแล้วบริการลงแอปจาก Flathub ครบ `apps=9/9 store=flathub:verified`
+- ยังไม่ได้ทดสอบ: หน้าร้านแอป GNOME Software, เปิดแอปใช้งานจริง (ข้อความ `bwrap` ใน container จึงยังไม่ได้พิสูจน์ใน VM)
 
 : 2026-12-17_
