@@ -2,5 +2,8 @@
 FROM raksa-desktop
 COPY check.sh /usr/bin/raksa-check
 COPY check.service /usr/lib/systemd/system/raksa-check.service
-RUN chmod 755 /usr/bin/raksa-check && systemctl enable raksa-check.service \
+COPY sandbox.sh /usr/bin/raksa-sandbox
+# dbus-run-session ใช้เฉพาะการทดสอบ
+RUN dnf -y install dbus-daemon && dnf clean all
+RUN chmod 755 /usr/bin/raksa-check /usr/bin/raksa-sandbox && systemctl enable raksa-check.service \
     && printf 'kargs = ["console=ttyS0,115200"]\n' > /usr/lib/bootc/kargs.d/99-raksa-test.toml

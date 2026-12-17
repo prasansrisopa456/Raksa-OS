@@ -1,0 +1,11 @@
+# ค่ากลางของ Raksa: ใช้กับ Flatpak ทุกตัว ทับสิทธิ์ที่แอปประกาศเอง
+# เปิดไฟล์ได้ผ่านหน้าต่างเลือกไฟล์ (portal) · ผู้ใช้เปิดสิทธิ์คืนรายแอปได้ด้วย flatpak override --user
+[Context]
+filesystems=!host;!host-os;!host-etc;!home;
+sockets=!ssh-auth;!session-bus;!system-bus;
+# ให้ GPU (dri) ไว้ เพราะแอปที่ขอ all จะเสียการเร่งภาพและ AI ไปด้วยถ้าตัดทั้งหมด
+devices=dri;!all;
+
+[Session Bus Policy]
+# ชื่อนี้สั่งรันคำสั่งนอก sandbox ได้
+org.freedesktop.Flatpak=none

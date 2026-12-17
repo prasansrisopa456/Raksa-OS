@@ -7,6 +7,9 @@ COPY image/desktop/raksa-firewall.service /usr/lib/systemd/system/raksa-firewall
 COPY image/desktop/flathub.flatpakrepo /etc/flatpak/remotes.d/flathub.flatpakrepo
 COPY image/desktop/raksa.preinstall /usr/share/flatpak/preinstall.d/raksa.preinstall
 COPY image/desktop/raksa-preinstall.service /usr/lib/systemd/system/raksa-preinstall.service
+# สิทธิ์แอป: ปิดการเข้าถึงกว้าง ๆ เป็นค่าเริ่มต้น
+COPY image/desktop/flatpak-override /usr/share/raksa/flatpak-override
+COPY image/desktop/raksa-flatpak.conf /usr/lib/tmpfiles.d/raksa-flatpak.conf
 RUN mkdir -p /etc/raksa/firewall.d \
     && systemctl enable raksa-preinstall.service \
     && systemctl mask flatpak-add-fedora-repos.service \

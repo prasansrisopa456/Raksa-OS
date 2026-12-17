@@ -20,6 +20,8 @@ for _ in $(seq 1 180); do
 done
 # ต้องมีร้านเดียว คือ Flathub ชุด verified
 store=$(flatpak remotes --system --columns=name,subset | tr -s ' \t\n' ':')
-echo "RAKSA-CHECK selinux=$(getenforce) secureboot=${sb:-none} tpm=$tpm gdm=$gdm firewall=$fw apps=$(count)/$total store=${store%:}" > /dev/ttyS0
+sandbox=$(/usr/bin/raksa-sandbox 2>/run/raksa-sandbox.err | tail -1)
+echo "RAKSA-CHECK selinux=$(getenforce) secureboot=${sb:-none} tpm=$tpm gdm=$gdm firewall=$fw apps=$(count)/$total store=${store%:} sandbox=${sandbox:-none}" > /dev/ttyS0
+[ "$sandbox" = confined ] || tail -20 /run/raksa-sandbox.err > /dev/ttyS0
 [ "$(count)" = "$total" ] || journalctl -b -u raksa-preinstall -n 20 --no-pager > /dev/ttyS0
 [ "$gdm" = ok ] || journalctl -b -u gdm -n 30 --no-pager > /dev/ttyS0
