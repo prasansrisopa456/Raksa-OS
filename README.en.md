@@ -18,7 +18,7 @@ A Linux-based operating system that treats every app and AI agent as untrusted f
 | Data and backup disk encryption (LUKS + TPM2) | ✅ Passes in a VM · protects a removed disk, not a stolen machine |
 | GNOME desktop with default apps | ✅ Boots and installs all apps in a VM · not yet used by hand |
 | Flathub app store (verified developers only) | 🚧 Configured, store screen not checked |
-| App permissions restricted by default | 🚧 Passes in a container, not yet in a booted system |
+| App permissions restricted by default | ✅ Passes in a booted VM |
 | Capability broker (Rust) | 🚧 Prototype, no independent security review |
 | Post-quantum file signing (ML-DSA-65 + Ed25519) | 🚧 Signs and verifies · devices do not check updates yet |
 | FreeIPA, MDM, central admin UI, AI drivers | ⬜ Not started |
