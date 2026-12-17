@@ -1,7 +1,9 @@
 #!/bin/sh
-# ทดสอบและบิลด์ raksa-sign ใน container · Go ตรึงด้วย digest
+# ทดสอบและบิลด์ raksa-sign ใน container · Rust ตรึงด้วย digest และใช้เวอร์ชันตาม Cargo.lock
 set -eu
-DIR=$(cd "$(dirname "$0")" && pwd)
-docker run --rm -v "$DIR:/src:ro" -w /src -e GOTOOLCHAIN=local \
-    golang:1.27@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb \
-    sh -ec 'test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }; go vet ./... && go test ./...'
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+mkdir -p "$ROOT/.cache/cargo"
+docker run --rm -v "$ROOT/tools/sign:/src:ro" -v "$ROOT/.cache:/cache" -w /src \
+    -e CARGO_HOME=/cache/cargo -e CARGO_TARGET_DIR=/cache/target-sign \
+    rust:1@sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5f7b965f7a2 \
+    sh -ec 'rustup component add clippy rustfmt >/dev/null 2>&1; cargo fmt --check; cargo clippy --locked --all-targets -- -D warnings; cargo test --locked; cargo build --locked --release'

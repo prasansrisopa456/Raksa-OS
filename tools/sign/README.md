@@ -1,11 +1,15 @@
-# raksa-sign — เซนไฟล์ปล่อยรุ่น (ML-DSA-65 + Ed25519)
+# raksa-sign — เซนไฟล์ปล่อยรุ่น (ML-DSA-65 + Ed25519ph)
+
+เขียนด้วย Rust ใช้ `ml-dsa` และ `ed25519-dalek` (ตรึงเวอร์ชันใน `Cargo.toml` และ `Cargo.lock`)
 
 ```sh
-go build -o raksa-sign .                       # ต้องใช้ Go 1.27 ขึ้นไป
-./raksa-sign keygen release.key release.pub    # ทำครั้งเดียว บนเครื่องที่เจ้าของดูแล
-./raksa-sign sign release.key image.qcow2      # ได้ image.qcow2.sig
-./raksa-sign verify release.pub image.qcow2    # ผ่านเมื่อถูกทั้งสองลายเซ็น
+cargo build --locked --release                                  # ได้ target/release/raksa-sign
+target/release/raksa-sign keygen release.key release.pub        # ทำครั้งเดียว บนเครื่องที่เจ้าของดูแล
+target/release/raksa-sign sign release.key image.qcow2          # ได้ image.qcow2.sig
+target/release/raksa-sign verify release.pub image.qcow2        # ผ่านเมื่อถูกทั้งสองลายเซ็น
 ```
+
+> ⚠️ `ml-dsa` ยังไม่ผ่านการตรวจสอบอิสระ (ผู้พัฒนาระบุเอง) ลายเซ็น Ed25519 ที่เซนคู่กันเป็นตัวกันชั้นที่สอง
 
 - `release.key` ห้ามเข้า repo (`.gitignore` กัน `*.key`) เก็บออฟไลน์ และสำรองไว้
 - ทดสอบ: `./test.sh`
