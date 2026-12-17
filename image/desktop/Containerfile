@@ -1,0 +1,8 @@
+# ภาพเดสก์ท็อป Raksa OS: Fedora Silverblue (GNOME) + นโยบายความปลอดภัยชุดเดียวกับเซิร์ฟเวอร์
+# context คือราก repo · ฐานตรึงด้วย digest (เปลี่ยน = รับอัปเดต แล้วต้องทดสอบใหม่)
+FROM quay.io/fedora-ostree-desktops/silverblue:45@sha256:3180df28523d51b9bf29c1faa71b0a66ccf725562afa4737c4def7be3fec3c91
+COPY policy/nftables/raksa.nft /etc/raksa/firewall.nft
+COPY image/desktop/raksa-firewall.service /usr/lib/systemd/system/raksa-firewall.service
+RUN mkdir -p /etc/raksa/firewall.d \
+    && systemctl enable raksa-firewall.service \
+    && echo raksa > /etc/hostname

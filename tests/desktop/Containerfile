@@ -1,0 +1,6 @@
+# ชั้นทดสอบเท่านั้น: ส่ง log ออก serial, รายงานผลแล้วปิดเครื่อง — ห้ามรวมเข้าภาพจริง
+FROM raksa-desktop
+COPY check.sh /usr/bin/raksa-check
+COPY check.service /usr/lib/systemd/system/raksa-check.service
+RUN chmod 755 /usr/bin/raksa-check && systemctl enable raksa-check.service \
+    && printf 'kargs = ["console=ttyS0,115200"]\n' > /usr/lib/bootc/kargs.d/99-raksa-test.toml

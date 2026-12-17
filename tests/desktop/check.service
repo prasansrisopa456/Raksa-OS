@@ -1,0 +1,12 @@
+[Unit]
+Description=Report desktop boot checks and power off
+After=gdm.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=1200
+ExecStart=/usr/bin/raksa-check
+ExecStartPost=/usr/bin/systemctl poweroff --no-block
+
+[Install]
+WantedBy=graphical.target

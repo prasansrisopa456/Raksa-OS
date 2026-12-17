@@ -1,0 +1,26 @@
+# ภาพเดสก์ท็อป: ติดตั้งด้วย bootc ต้องรันบน x86 จริง (ใต้ตัวจำลอง CPU ติดตั้งไม่ได้)
+name: desktop
+on:
+  push:
+    paths: ["image/desktop/**", "tests/desktop/**", "policy/nftables/**", ".github/workflows/desktop.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  boot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: เปิดพื้นที่ดิสก์ (ภาพเดสก์ท็อปใหญ่) และสิทธิ์ KVM
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af >/dev/null
+          sudo chmod 666 /dev/kvm
+          df -h /
+      - run: tests/desktop/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-serial-log
+          path: .cache/desktop/serial.log
