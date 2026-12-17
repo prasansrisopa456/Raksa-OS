@@ -36,3 +36,10 @@
 4. [ ] สิทธิ์ GPU/NPU ใน broker
 
 _อัปเดต: 2026-12-17_
+
+## คำขอ: รองรับ TinyGPU (2026-12-17)
+
+- https://docs.tinygrad.org/tinygpu/ เป็น driver extension ของ **macOS** (13.0+) สำหรับ eGPU ผ่าน USB4/Thunderbolt · รองรับ AMD RDNA3+ และ NVIDIA Ampere+
+- ติดตั้งบน Raksa OS (Linux x86_64) ไม่ได้
+- ทางที่เสนอ (ยังไม่เริ่ม ยังไม่ทดสอบ): เสียบ eGPU ชุดเดียวกันกับเครื่อง Raksa ใช้ไดรเวอร์ในเคอร์เนล (`amdgpu`) + อนุญาตอุปกรณ์ Thunderbolt ด้วย `bolt` + รัน tinygrad ใน container · NVIDIA ต้องจัดการเรื่องเซ็นโมดูลตามแผนเดิม
+- รอเจ้าของ: เครื่องที่จะใช้เป็น Mac หรือ PC และรุ่น GPU
