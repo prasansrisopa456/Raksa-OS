@@ -60,10 +60,15 @@ fn approval_window() {
     let d = Dialog::new(&view("flatpak:org.real.App", Some(evil)), |_| {});
     let texts = label_texts(&d);
     assert!(
-        texts.contains(&"แอป: flatpak:org.real.App".to_string()),
+        texts.contains(&"flatpak:org.real.App".to_string()),
         "{texts:?}"
     );
-    let note = texts.iter().find(|t| t.contains("ไม่ยืนยัน")).unwrap();
+    assert!(
+        texts.contains(&"App".to_string()),
+        "ชื่อสั้นต้องมาจากตัวตนของ broker"
+    );
+    assert!(texts.iter().any(|t| t.contains("ไม่ยืนยัน")), "ต้องมีป้ายกำกับ");
+    let note = texts.iter().find(|t| t.contains("<b>")).unwrap();
     assert!(
         note.contains("<b>ระบบ</b>"),
         "แท็กต้องแสดงตรงๆ ไม่ถูกตีความ: {note}"
