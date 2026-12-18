@@ -1,0 +1,32 @@
+# ชั้นไดรเวอร์ NVIDIA (Tesla V100): คอมไพล์โมดูลเคอร์เนลและเซ็น ต้องรันบน x86 จริง (ใต้ตัวจำลอง CPU akmods รันไม่ได้)
+name: gpu
+on:
+  push:
+    paths: ["image/nvidia/**", "tests/gpu/**", "image/desktop/**", ".github/workflows/gpu.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  nvidia:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: เปิดพื้นที่ดิสก์
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          # ภาพ Silverblue มีชั้นมากเกินกว่าที่ overlay2 เดิมรับได้
+          echo '{"features":{"containerd-snapshotter":true}}' | sudo tee /etc/docker/daemon.json
+          sudo systemctl restart docker
+          docker system prune -af >/dev/null
+      - name: สร้างภาพฐาน แล้วทับด้วยไดรเวอร์และตรวจ
+        shell: bash
+        run: |
+          set -o pipefail
+          docker build --platform linux/amd64 -t raksa-desktop -f image/desktop/Containerfile . >/dev/null
+          if ! tests/gpu/build.sh 2>&1 | tee run.log; then
+              # ส่งท้าย log เป็น annotation จะได้อ่านผลได้โดยไม่ต้อง login
+              msg=$(tail -30 run.log | sed 's/\x1b\[[0-9;]*[a-zA-Z]//g' | cut -c1-300 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+              echo "::error title=nvidia::$msg"
+              exit 1
+          fi

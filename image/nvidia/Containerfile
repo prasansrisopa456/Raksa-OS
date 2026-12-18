@@ -1,0 +1,44 @@
+# ชั้นไดรเวอร์ NVIDIA รุ่น Volta (Tesla V100) ทับภาพ bootc ของ Raksa
+# - Volta ต้องใช้ไดรเวอร์สาขา 580 (สาขา 590 ขึ้นไปเลิกรองรับ) และโมดูลเคอร์เนลแบบ proprietary (โมดูลเปิดของ NVIDIA ใช้ได้ตั้งแต่ Turing)
+# - โมดูลถูกคอมไพล์ตอนสร้างภาพ และเซ็นด้วยกุญแจของเจ้าของ (ส่งเป็น build secret ไม่ฝังในภาพ)
+# - ใช้: tests/gpu/build.sh (สร้างกุญแจชั่วคราวให้เอง) หรือ docker build --secret id=modkey,src=<private.pem> --secret id=modcert,src=<cert.der>
+ARG BASE=raksa-desktop
+FROM ${BASE}
+
+# RPM Fusion: ตรึงตัวติดตั้งด้วย checksum (ติดตั้งครั้งแรกยังไม่มีกุญแจให้ตรวจลายเซ็น) แพ็กเกจหลังจากนั้นตรวจลายเซ็นตามปกติ
+ARG RPMFUSION_SHA256=cb9f9b90d42d19f68aef72b2ebeb5a50899ec0f6ec03a5eb55c0778812a33cbe
+# NVIDIA Container Toolkit: ตรึงลายนิ้วมือของกุญแจเซ็นแพ็กเกจ
+ARG NVIDIA_REPO_KEY=C95B321B61E88C1809C4F759DDCAE044F796ECB0
+
+RUN set -eu; \
+    fedora=$(rpm -E %fedora); \
+    curl -fsSL -o /tmp/rpmfusion.rpm "https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$fedora.noarch.rpm"; \
+    echo "$RPMFUSION_SHA256  /tmp/rpmfusion.rpm" | sha256sum -c -; \
+    dnf -y install /tmp/rpmfusion.rpm; \
+    curl -fsSL -o /etc/pki/rpm-gpg/RPM-GPG-KEY-nvidia-container https://nvidia.github.io/libnvidia-container/gpgkey; \
+    GNUPGHOME=$(mktemp -d) gpg --show-keys --with-colons /etc/pki/rpm-gpg/RPM-GPG-KEY-nvidia-container | awk -F: '/^fpr/ {print $10; exit}' | grep -qx "$NVIDIA_REPO_KEY"; \
+    printf '[nvidia-container-toolkit]\nname=NVIDIA Container Toolkit\nbaseurl=https://nvidia.github.io/libnvidia-container/stable/rpm/$basearch\ngpgcheck=1\nrepo_gpgcheck=1\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-nvidia-container\nenabled=1\n' > /etc/yum.repos.d/nvidia-container-toolkit.repo; \
+    rm /tmp/rpmfusion.rpm
+
+# คอมไพล์โมดูลให้เคอร์เนลที่อยู่ในภาพ (ไม่ใช่เคอร์เนลของเครื่องที่สร้าง) แล้วเซ็นด้วยกุญแจของเรา
+RUN --mount=type=secret,id=modkey --mount=type=secret,id=modcert set -eu; \
+    kver=$(ls /usr/lib/modules | head -1); \
+    dnf -y install --setopt=install_weak_deps=False "kernel-devel-${kver%.x86_64}.x86_64" akmods nvidia-container-toolkit-base; \
+    # %post ของ akmod สั่งคอมไพล์ทันทีในฐานะ root แล้วล้ม จึงข้ามสคริปต์ของชุดไดรเวอร์ (คอมไพล์เองข้างล่าง) และรัน ldconfig เอง
+    dnf -y install --setopt=install_weak_deps=False --setopt=tsflags=noscripts akmod-nvidia-580xx xorg-x11-drv-nvidia-580xx-cuda; \
+    ldconfig; \
+    # akmods คอมไพล์ในฐานะผู้ใช้ akmods จึงต้องอ่านกุญแจเซ็นได้ (กลุ่ม akmods เท่านั้น)
+    install -d -m 0750 -g akmods /etc/pki/akmods/private; \
+    install -m 0440 -g akmods /run/secrets/modkey /etc/pki/akmods/private/private_key.priv; \
+    install -m 0644 /run/secrets/modcert /etc/pki/akmods/certs/public_key.der; \
+    akmods --force --kernels "$kver" --akmod nvidia-580xx; \
+    rm -rf /etc/pki/akmods/private /var/cache/akmods /var/log/akmods; \
+    depmod -a "$kver"; \
+    # ไม่ต้องคงเครื่องมือคอมไพล์และซอร์สไว้ในภาพที่ใช้งาน
+    dnf -y remove "akmod-nvidia-580xx" "xorg-x11-drv-nvidia-580xx-kmodsrc" "kernel-devel-${kver%.x86_64}.x86_64" || true; \
+    dnf clean all
+
+# nouveau ต้องไม่แย่ง GPU · สร้างสเปก CDI ให้ container ทุกครั้งที่บูตถ้ามี GPU
+RUN printf 'kargs = ["rd.driver.blacklist=nouveau", "modprobe.blacklist=nouveau"]\n' > /usr/lib/bootc/kargs.d/10-raksa-nvidia.toml
+COPY image/nvidia/raksa-nvidia-cdi.service /usr/lib/systemd/system/raksa-nvidia-cdi.service
+RUN systemctl enable raksa-nvidia-cdi.service

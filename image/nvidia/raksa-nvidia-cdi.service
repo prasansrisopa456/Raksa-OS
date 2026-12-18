@@ -1,0 +1,12 @@
+[Unit]
+Description=Raksa: generate the NVIDIA CDI spec for containers
+# ไม่มี GPU = ไม่ทำอะไร (เครื่องเดียวกันใช้ภาพนี้ได้ทั้งมีและไม่มีการ์ด)
+ConditionPathExists=/dev/nvidiactl
+After=systemd-modules-load.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
+
+[Install]
+WantedBy=multi-user.target

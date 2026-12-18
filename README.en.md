@@ -21,6 +21,7 @@ A Linux-based operating system that treats every app and AI agent as untrusted f
 | App permissions restricted by default | ✅ Passes in a booted VM |
 | Capability broker (Rust) | 🚧 Prototype, no independent security review |
 | Post-quantum file signing (ML-DSA-65 + Ed25519) | 🚧 Signs and verifies · devices do not check updates yet |
+| NVIDIA Tesla V100 (driver layer over the desktop image) | 🚧 Written · not yet built on CI · not tried with a real card |
 | FreeIPA, MDM, central admin UI, AI drivers | ⬜ Not started |
 
 ## Try it
