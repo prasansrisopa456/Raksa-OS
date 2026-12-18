@@ -1,5 +1,6 @@
 # Raksa OS — LLM wiki
 
+- [portal](../portal/README.md) — backend xdg-desktop-portal (Access)
 - [broker ด่านอนุมัติ](_meta/broker-approval-2026-12-18.md) — งานเสี่ยงสูงรอคนกด
 - [Tesla V100](_meta/nvidia-v100-2026-12-18.md) — ไดรเวอร์ NVIDIA สาขา 580 + โมดูลที่เซ็นเอง
 - [เข้ารหัสดิสก์](_meta/disk-encryption-2026-12-17.md) — LUKS + TPM2 และกุญแจกู้คืน
