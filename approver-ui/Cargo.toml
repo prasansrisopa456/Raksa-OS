@@ -1,0 +1,10 @@
+[package]
+name = "raksa-approve-gtk"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[dependencies]
+gtk4 = "0.10"
+raksa-broker = { path = "../broker" }
+serde_json = "1"
