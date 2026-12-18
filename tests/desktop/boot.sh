@@ -20,7 +20,7 @@ timeout "${BOOT_TIMEOUT:-3600}" qemu-system-x86_64 -machine q35,smm=on "${ACCEL[
     -monitor none -serial file:/cache/serial.log || echo "qemu exited with $?"
 RESULT=$(grep -a -o 'RAKSA-CHECK .*' /cache/serial.log | tr -d '\r' | tail -1 || true)
 echo "${RESULT:-no RAKSA-CHECK line}"
-if [ "$RESULT" = "RAKSA-CHECK selinux=Enforcing secureboot=1 tpm=yes gdm=ok firewall=drop apps=9/9 store=flathub:verified sandbox=confined" ]; then
+if [ "$RESULT" = "RAKSA-CHECK selinux=Enforcing secureboot=1 tpm=yes gdm=ok firewall=drop apps=9/9 store=flathub:verified sandbox=confined broker=ok brokersvc=active" ]; then
     echo PASS
 else
     echo FAIL; tail -40 /cache/serial.log; exit 1

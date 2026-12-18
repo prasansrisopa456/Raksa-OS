@@ -1,5 +1,6 @@
 # Raksa OS — LLM wiki
 
+- [broker ในภาพเดสก์ท็อป](_meta/desktop-broker-2026-12-19.md) — ติดตั้งและตรวจ
 - [approver-ui](../approver-ui/README.md) — หน้าต่างอนุมัติ GTK4
 - [portal](../portal/README.md) — backend xdg-desktop-portal (Access)
 - [broker ด่านอนุมัติ](_meta/broker-approval-2026-12-18.md) — งานเสี่ยงสูงรอคนกด

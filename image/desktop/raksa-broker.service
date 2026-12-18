@@ -1,0 +1,19 @@
+[Unit]
+Description=Raksa broker (ตัวคุมสิทธิ์ของแอป)
+
+[Service]
+# ซ็อกเก็ตอยู่ใน $XDG_RUNTIME_DIR/raksa · log ตรวจสอบอยู่ใน ~/.local/state/raksa (ผู้ใช้เดียวกันแก้ได้ ดูข้อจำกัดใน broker/README)
+ExecStartPre=/usr/bin/mkdir -p %t/raksa %S/raksa
+ExecStartPre=/usr/bin/rm -f %t/raksa/broker.sock %t/raksa/approver.sock
+# ผู้อนุมัติ = หน้าต่างอนุมัติ GTK · portal = raksa-portal (broker เทียบกับ exe จริงของผู้เรียก)
+ExecStart=/usr/bin/raksa-broker /etc/raksa/broker-policy.toml %S/raksa/audit.jsonl %t/raksa/broker.sock %t/raksa/approver.sock /usr/bin/raksa-approve-gtk 60 /usr/bin/raksa-portal
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+# ยังไม่ใส่ ProtectSystem/PrivateTmp (ต้องใช้ user namespace ในยูนิตระดับผู้ใช้) จนกว่าจะยืนยันใต้ systemd จริง
+# broker อ่าน /proc/<pid>/ns และ exe ของผู้ขอ จึงห้ามใช้ PrivateUsers/ProtectProc
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.freedesktop.impl.portal.desktop.raksa
+Exec=/usr/bin/raksa-portal

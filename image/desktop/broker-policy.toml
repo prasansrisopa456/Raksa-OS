@@ -1,0 +1,2 @@
+# นโยบาย broker ของเครื่องนี้ · ไม่มีกฎ = แอปทุกตัวถูกปฏิเสธทุกการเข้าถึงไฟล์ผ่าน broker
+# ตัวอย่างกฎ ดู /usr/share/doc/raksa/policy.example.toml (broker/policy.example.toml ใน repo)

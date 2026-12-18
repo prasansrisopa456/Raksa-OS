@@ -1,5 +1,6 @@
 # บันทึกงาน
 
+- 2026-12-19 · ภาพเดสก์ท็อปติดตั้ง broker + portal + หน้าต่างอนุมัติ (สร้างจากซอร์สบน Fedora 45, บริการระดับผู้ใช้เปิดทุกคน, portal Access → raksa ผ่าน gnome-portals.conf) · ตรวจในภาพ Silverblue จริง (arm64) ผ่าน · เพิ่มการตรวจใน VM ของ CI (`broker=ok brokersvc=active`) ยังไม่เคยรันบน CI
 - 2026-12-19 · หน้าต่างอนุมัติ: ปรับดีไซน์ให้สวยขึ้น (ไอคอนตัวอักษร ป้ายสีความเสี่ยง กล่องข้อความแอปแยก) · ทดสอบผ่าน · ภาพใหม่ใน docs/assets/approve-dialog.png · ยังมีคำเตือน GTK เล็กน้อยบน Xvfb
 - 2026-12-19 · approver-ui/: หน้าต่างอนุมัติ GTK4 (`raksa-approve-gtk`) · ทดสอบบน Xvfb ผ่าน (ข้อความ/ปุ่มหน่วง/ปิด=ปฏิเสธ/ต่อ broker จริง) + ภาพหน้าจอ · ยังไม่ติดตั้งในภาพเดสก์ท็อป ไม่ได้ลองบน GNOME/Wayland
 - 2026-12-19 · portal เชื่อมเข้า broker: คำถามสิทธิ์จาก portal เข้าตารางรออนุมัติและ audit เดียวกับคำขอไฟล์ (`portal_ask`) · broker 14/14, portal 6/6, ทางครบแอป Flatpak→portal จริง→broker→ผู้อนุมัติ→audit ผ่านใน container · `raksa-portal` ไม่ถามผ่าน tty แล้ว

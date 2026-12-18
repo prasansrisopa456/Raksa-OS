@@ -1,0 +1,15 @@
+[Unit]
+Description=Raksa หน้าต่างอนุมัติ
+Requires=raksa-broker.service
+After=raksa-broker.service graphical-session.target
+PartOf=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+ExecStart=/usr/bin/raksa-approve-gtk %t/raksa/approver.sock
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=graphical-session.target

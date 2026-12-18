@@ -2,7 +2,7 @@
 name: desktop
 on:
   push:
-    paths: ["image/desktop/**", "tests/desktop/**", "policy/nftables/**", "tests/boot/Containerfile", ".github/workflows/desktop.yml"]
+    paths: ["image/desktop/**", "tests/desktop/**", "policy/nftables/**", "broker/**", "portal/**", "approver-ui/**", "tests/boot/Containerfile", ".github/workflows/desktop.yml"]
   workflow_dispatch:
 permissions:
   contents: read

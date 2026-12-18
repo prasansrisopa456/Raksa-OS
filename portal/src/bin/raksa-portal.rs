@@ -8,9 +8,11 @@ use std::time::Duration;
 const BUS_NAME: &str = "org.freedesktop.impl.portal.desktop.raksa";
 
 fn main() -> zbus::Result<()> {
-    let socket = std::env::args()
-        .nth(1)
-        .expect("usage: raksa-portal <broker.sock>");
+    // ไม่ระบุ = ใช้ซ็อกเก็ตมาตรฐานของ broker ในโฟลเดอร์ runtime ของผู้ใช้ (D-Bus เรียกขึ้นโดยไม่มีอาร์กิวเมนต์)
+    let socket = std::env::args().nth(1).unwrap_or_else(|| {
+        let run = std::env::var("XDG_RUNTIME_DIR").expect("ไม่มี XDG_RUNTIME_DIR");
+        format!("{run}/raksa/broker.sock")
+    });
     zbus::block_on(async {
         // นานกว่าที่ broker รอผู้อนุมัติ (ค่าเริ่มต้น 60 วินาที) เพื่อให้ broker เป็นฝ่ายตัดสินว่าหมดเวลา
         let access = Access::new(

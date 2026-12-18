@@ -1,5 +1,17 @@
 # ภาพเดสก์ท็อป Raksa OS: Fedora Silverblue (GNOME) + นโยบายความปลอดภัยชุดเดียวกับเซิร์ฟเวอร์
 # context คือราก repo · ฐานตรึงด้วย digest (เปลี่ยน = รับอัปเดต แล้วต้องทดสอบใหม่)
+# ---- สร้างตัวควบคุมสิทธิ์จากซอร์สบน Fedora เวอร์ชันเดียวกับฐาน (ไลบรารีตรงกับที่ภาพมี) ----
+FROM registry.fedoraproject.org/fedora:45 AS build
+RUN dnf install -y --setopt=install_weak_deps=False cargo gcc pkgconf-pkg-config gtk4-devel dbus-devel && dnf clean all
+WORKDIR /src
+COPY broker /src/broker
+COPY portal /src/portal
+COPY approver-ui /src/approver-ui
+ENV CARGO_TARGET_DIR=/target
+RUN cd broker && cargo build --release --locked --bin raksa-broker --bin raksa-run \
+    && cd ../portal && cargo build --release --locked --bin raksa-portal \
+    && cd ../approver-ui && cargo build --release --locked --bin raksa-approve-gtk
+
 FROM quay.io/fedora-ostree-desktops/silverblue:45@sha256:3180df28523d51b9bf29c1faa71b0a66ccf725562afa4737c4def7be3fec3c91
 COPY policy/nftables/raksa.nft /etc/raksa/firewall.nft
 COPY image/desktop/raksa-firewall.service /usr/lib/systemd/system/raksa-firewall.service
@@ -10,8 +22,17 @@ COPY image/desktop/raksa-preinstall.service /usr/lib/systemd/system/raksa-preins
 # สิทธิ์แอป: ปิดการเข้าถึงกว้าง ๆ เป็นค่าเริ่มต้น
 COPY image/desktop/flatpak-override /usr/share/raksa/flatpak-override
 COPY image/desktop/raksa-flatpak.conf /usr/lib/tmpfiles.d/raksa-flatpak.conf
+# ตัวควบคุมสิทธิ์: broker + portal backend + หน้าต่างอนุมัติ (บริการระดับผู้ใช้ เริ่มพร้อมเซสชัน)
+COPY --from=build /target/release/raksa-broker /target/release/raksa-run /target/release/raksa-portal /target/release/raksa-approve-gtk /usr/bin/
+COPY image/desktop/broker-policy.toml /etc/raksa/broker-policy.toml
+COPY broker/policy.example.toml /usr/share/doc/raksa/policy.example.toml
+COPY image/desktop/raksa-broker.service image/desktop/raksa-approve.service /usr/lib/systemd/user/
+COPY image/desktop/org.freedesktop.impl.portal.desktop.raksa.service /usr/share/dbus-1/services/
+COPY portal/data/raksa.portal /usr/share/xdg-desktop-portal/portals/raksa.portal
+COPY image/desktop/gnome-portals.conf /etc/xdg-desktop-portal/gnome-portals.conf
 RUN mkdir -p /etc/raksa/firewall.d \
     && systemctl enable raksa-preinstall.service \
     && systemctl mask flatpak-add-fedora-repos.service \
     && systemctl enable raksa-firewall.service \
+    && systemctl --global enable raksa-broker.service raksa-approve.service \
     && echo raksa > /etc/hostname
