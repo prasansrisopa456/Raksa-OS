@@ -29,7 +29,7 @@ impl Action {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rule {
     pub uid: u32,
@@ -39,10 +39,11 @@ pub struct Rule {
     /// โฟลเดอร์ที่ให้สิทธิ์ ครอบคลุมทุกอย่างข้างใต้
     pub resource: PathBuf,
     pub max_ttl_s: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub risk: Option<Risk>,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
     #[serde(default, rename = "rule")]

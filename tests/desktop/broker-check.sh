@@ -5,7 +5,7 @@ set -u
 fail() { echo "FAIL: $*"; exit 1; }
 
 # 1) ไฟล์ติดตั้งครบ และไลบรารีที่ไบนารีต้องใช้มีครบในภาพ (สร้างบน Fedora ไปรันบน Silverblue)
-for b in raksa-broker raksa-run raksa-portal raksa-approve-gtk; do
+for b in raksa-broker raksa-run raksa-perms raksa-portal raksa-approve-gtk; do
     [ -x /usr/bin/$b ] || fail "ไม่มี /usr/bin/$b"
     missing=$(ldd /usr/bin/$b 2>&1 | grep 'not found')
     [ -z "$missing" ] || fail "$b ขาดไลบรารี: $missing"

@@ -8,7 +8,7 @@ COPY broker /src/broker
 COPY portal /src/portal
 COPY approver-ui /src/approver-ui
 ENV CARGO_TARGET_DIR=/target
-RUN cd broker && cargo build --release --locked --bin raksa-broker --bin raksa-run \
+RUN cd broker && cargo build --release --locked --bin raksa-broker --bin raksa-run --bin raksa-perms \
     && cd ../portal && cargo build --release --locked --bin raksa-portal \
     && cd ../approver-ui && cargo build --release --locked --bin raksa-approve-gtk
 
@@ -23,7 +23,7 @@ COPY image/desktop/raksa-preinstall.service /usr/lib/systemd/system/raksa-preins
 COPY image/desktop/flatpak-override /usr/share/raksa/flatpak-override
 COPY image/desktop/raksa-flatpak.conf /usr/lib/tmpfiles.d/raksa-flatpak.conf
 # ตัวควบคุมสิทธิ์: broker + portal backend + หน้าต่างอนุมัติ (บริการระดับผู้ใช้ เริ่มพร้อมเซสชัน)
-COPY --from=build /target/release/raksa-broker /target/release/raksa-run /target/release/raksa-portal /target/release/raksa-approve-gtk /usr/bin/
+COPY --from=build /target/release/raksa-broker /target/release/raksa-run /target/release/raksa-perms /target/release/raksa-portal /target/release/raksa-approve-gtk /usr/bin/
 COPY image/desktop/broker-policy.toml /etc/raksa/broker-policy.toml
 COPY broker/policy.example.toml /usr/share/doc/raksa/policy.example.toml
 COPY image/desktop/raksa-broker.service image/desktop/raksa-approve.service /usr/lib/systemd/user/

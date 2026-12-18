@@ -11,6 +11,7 @@
 | --- | --- |
 | `raksa-broker <policy.toml> <audit.jsonl> <socket>` | รับคำขอ ตรวจนโยบาย ออกโทเค็น บันทึก log |
 | `raksa-run <program>` | รันโปรแกรมโดยตัดสิทธิ์ไฟล์ด้วย Landlock |
+| `raksa-perms list\|add\|remove\|log` | ดู/แก้กฎ และอ่านสรุป audit เป็นภาษาไทย · แก้ได้เท่าที่ผู้รันเขียนไฟล์นโยบายได้ (ใช้ sudo) · broker อ่านนโยบายตอนเริ่ม ต้องรีสตาร์ตหลังแก้ |
 | `raksa-demo` | แอปทดลอง |
 | `raksa-approve <approver.sock>` | หน้าต่างอนุมัติแบบข้อความ |
 
