@@ -1,4 +1,6 @@
-use crate::ipc::{send_response, Request, Response, MAX_LINE};
+use crate::ipc::{
+    send_response, ApproverRequest, ApproverResponse, PendingView, Request, Response, MAX_LINE,
+};
 use crate::policy::{is_clean_absolute, Action, Policy, Risk};
 use rustix::fs::{fstat, openat2, FileType, Mode, OFlags, ResolveFlags, CWD};
 use serde_json::{json, Value};
@@ -10,11 +12,15 @@ use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const MAX_CONNECTIONS: usize = 64;
 const MAX_TOKENS_PER_SUBJECT: usize = 32;
+const MAX_APPROVER_CONNECTIONS: usize = 4;
+/// กันแอปรัวคำขอจนหน้าจออนุมัติท่วม
+const MAX_PENDING: usize = 32;
+const MAX_PENDING_PER_SUBJECT: usize = 4;
 
 /// ผู้ขอ — อ่านจากเคอร์เนลทั้งหมด
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,8 +36,35 @@ struct Token {
     expires: Instant,
 }
 
+/// คำขอเสี่ยงสูงที่รอคนตัดสิน — เก็บเฉพาะสิ่งที่ broker รู้เอง ไม่มีข้อความจากแอป
+struct Pending {
+    subject: Subject,
+    action: Action,
+    resource: PathBuf,
+    ttl_s: u64,
+    since: Instant,
+    decision: Option<bool>,
+}
+
+#[derive(Default)]
+struct Approvals {
+    next: u64,
+    items: HashMap<u64, Pending>,
+}
+
+/// ผู้อนุมัติที่เชื่อถือได้: โปรแกรมเดียว (path เต็ม) ที่รันเป็นผู้ใช้เดียวกับ broker
+#[derive(Debug, Clone)]
+pub struct ApproverConfig {
+    pub exe: PathBuf,
+    /// รอนานเกินนี้ = ปฏิเสธ
+    pub timeout: Duration,
+}
+
 pub struct Broker {
     policy: Policy,
+    approver: Option<ApproverConfig>,
+    approvals: Mutex<Approvals>,
+    wake: Condvar,
     tokens: Mutex<HashMap<String, Token>>,
     audit: Mutex<File>,
     /// `$XDG_RUNTIME_DIR/.flatpak` ของผู้ใช้ที่รัน broker · ไม่ตั้ง = ไม่รับแอป Flatpak
@@ -124,10 +157,19 @@ impl Broker {
         let audit = File::options().create(true).append(true).open(audit_path)?;
         Ok(Broker {
             policy,
+            approver: None,
+            approvals: Mutex::new(Approvals::default()),
+            wake: Condvar::new(),
             tokens: Mutex::new(HashMap::new()),
             audit: Mutex::new(audit),
             flatpak_instances: None,
         })
+    }
+
+    /// เปิดทางอนุมัติ: ไม่เรียกฟังก์ชันนี้ = งานเสี่ยงสูงถูกปฏิเสธทั้งหมด
+    pub fn with_approver(mut self, cfg: ApproverConfig) -> Self {
+        self.approver = Some(cfg);
+        self
     }
 
     pub fn with_flatpak(mut self, instances: PathBuf) -> Self {
@@ -218,9 +260,14 @@ impl Broker {
             Ok(g) => g,
             Err(e) => return deny(e),
         };
-        // ต้นแบบบังคับได้เฉพาะการอ่าน
+        // ต้นแบบบังคับได้เฉพาะการอ่าน (เช็คก่อนรออนุมัติ ไม่ให้ผู้ใช้เห็นหน้าจอของสิ่งที่ทำไม่ได้)
         if action != Action::Read {
             return deny("not_implemented");
+        }
+        if grant.risk == Risk::High {
+            if let Err(e) = self.await_approval(who, action, &resource, grant.ttl_s) {
+                return deny(e);
+            }
         }
         let Ok(id) = new_token_id() else {
             return deny("internal");
@@ -247,6 +294,210 @@ impl Broker {
             risk: Some(grant.risk),
             ..Default::default()
         }
+    }
+
+    /// บล็อกเธรดของคำขอนี้จนมีคนตัดสินหรือหมดเวลา · ไม่ถือ lock ระหว่างรอ
+    fn await_approval(
+        &self,
+        who: &Subject,
+        action: Action,
+        resource: &Path,
+        ttl_s: u64,
+    ) -> Result<(), &'static str> {
+        let Some(cfg) = &self.approver else {
+            return Err("approval_required");
+        };
+        // ผู้อนุมัติขอเองไม่ได้: ไม่มีใครอื่นตัดสินให้ และกันการอนุมัติตัวเอง
+        if who.app == cfg.exe.to_string_lossy() {
+            return Err("self_approval");
+        }
+        let mut a = self.approvals.lock().unwrap();
+        if a.items.len() >= MAX_PENDING
+            || a.items.values().filter(|p| p.subject == *who).count() >= MAX_PENDING_PER_SUBJECT
+        {
+            return Err("too_many_pending");
+        }
+        let id = a.next;
+        a.next += 1;
+        let since = Instant::now();
+        a.items.insert(
+            id,
+            Pending {
+                subject: who.clone(),
+                action,
+                resource: resource.to_path_buf(),
+                ttl_s,
+                since,
+                decision: None,
+            },
+        );
+        let deadline = since + cfg.timeout;
+        loop {
+            if let Some(d) = a.items.get(&id).and_then(|p| p.decision) {
+                a.items.remove(&id);
+                return if d { Ok(()) } else { Err("denied_by_user") };
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                a.items.remove(&id);
+                return Err("approval_timeout");
+            }
+            a = self.wake.wait_timeout(a, deadline - now).unwrap().0;
+        }
+    }
+
+    /// ผู้อนุมัติต้องเป็นผู้ใช้เดียวกับ broker, อยู่ใน namespace เดียวกัน และเป็นโปรแกรมที่ตั้งไว้
+    fn identify_approver(&self, s: &UnixStream) -> Result<Subject, &'static str> {
+        let cfg = self.approver.as_ref().ok_or("not_approver")?;
+        let cred = rustix::net::sockopt::socket_peercred(s).map_err(|_| "not_approver")?;
+        let uid = cred.uid.as_raw();
+        let pid = cred.pid.as_raw_nonzero().get().to_string();
+        let same_ns = mnt_namespace(&pid).ok() == mnt_namespace("self").ok();
+        let exe = std::fs::read_link(format!("/proc/{pid}/exe")).map_err(|_| "not_approver")?;
+        if uid != rustix::process::getuid().as_raw() || !same_ns || exe != cfg.exe {
+            return Err("not_approver");
+        }
+        Ok(Subject {
+            uid,
+            app: exe.to_string_lossy().into_owned(),
+        })
+    }
+
+    fn approver_handle(
+        &self,
+        who: &Subject,
+        req: ApproverRequest,
+    ) -> (Option<Value>, ApproverResponse) {
+        let mut a = self.approvals.lock().unwrap();
+        match req {
+            ApproverRequest::List => {
+                let mut pending: Vec<PendingView> = a
+                    .items
+                    .iter()
+                    .filter(|(_, p)| p.decision.is_none())
+                    .map(|(id, p)| PendingView {
+                        id: *id,
+                        uid: p.subject.uid,
+                        app: p.subject.app.clone(),
+                        action: p.action,
+                        resource: p.resource.clone(),
+                        ttl_s: p.ttl_s,
+                        waited_s: p.since.elapsed().as_secs(),
+                    })
+                    .collect();
+                pending.sort_by_key(|p| p.id);
+                (
+                    None,
+                    ApproverResponse {
+                        ok: true,
+                        pending,
+                        ..Default::default()
+                    },
+                )
+            }
+            ApproverRequest::Decide { id, approve } => {
+                let fail = |e: &str| {
+                    (
+                        Some(json!({"op": "decide", "id": id, "approve": approve})),
+                        ApproverResponse {
+                            error: Some(e.into()),
+                            ..Default::default()
+                        },
+                    )
+                };
+                let Some(p) = a.items.get_mut(&id) else {
+                    return fail("unknown_id");
+                };
+                if p.decision.is_some() {
+                    return fail("already_decided");
+                }
+                // กันไว้อีกชั้น: ผู้อนุมัติตัดสินคำขอของโปรแกรมตัวเองไม่ได้
+                if p.subject.app == who.app {
+                    return fail("self_approval");
+                }
+                p.decision = Some(approve);
+                let detail = json!({"op": "decide", "id": id, "approve": approve,
+                    "subject": {"uid": p.subject.uid, "app": p.subject.app},
+                    "action": p.action, "resource": p.resource, "ttl_s": p.ttl_s});
+                drop(a);
+                self.wake.notify_all();
+                (
+                    Some(detail),
+                    ApproverResponse {
+                        ok: true,
+                        ..Default::default()
+                    },
+                )
+            }
+        }
+    }
+
+    fn approver_connection(&self, s: UnixStream) -> io::Result<()> {
+        s.set_write_timeout(Some(Duration::from_secs(5)))?;
+        let who = match self.identify_approver(&s) {
+            Ok(w) => w,
+            Err(e) => {
+                // ผู้ที่ไม่ใช่ผู้อนุมัติมาเคาะประตู = เหตุที่ควรอยู่ใน log
+                let stranger = self.identify(&s).unwrap_or(Subject {
+                    uid: u32::MAX,
+                    app: "unknown".into(),
+                });
+                self.log(&stranger, json!({"op": "approver_connect"}), &deny(e))?;
+                return Ok(());
+            }
+        };
+        let mut reader = BufReader::new(&s);
+        loop {
+            let mut line = Vec::new();
+            (&mut reader)
+                .take(MAX_LINE as u64)
+                .read_until(b'\n', &mut line)?;
+            if !line.ends_with(b"\n") {
+                return Ok(());
+            }
+            let (detail, resp) = match serde_json::from_slice::<ApproverRequest>(&line) {
+                Ok(req) => self.approver_handle(&who, req),
+                Err(_) => (
+                    Some(json!({"op": "invalid"})),
+                    ApproverResponse {
+                        error: Some("bad_request".into()),
+                        ..Default::default()
+                    },
+                ),
+            };
+            if let Some(detail) = detail {
+                let r = Response {
+                    ok: resp.ok,
+                    error: resp.error.clone(),
+                    ..Default::default()
+                };
+                // บันทึกไม่ได้ = ไม่ส่งผลการตัดสินกลับ แต่คำขอถูกตัดสินไปแล้ว จึงบันทึกก่อนตอบเท่านั้น
+                self.log(&who, detail, &r)?;
+            }
+            let mut out = serde_json::to_vec(&resp)?;
+            out.push(b'\n');
+            (&s).write_all(&out)?;
+        }
+    }
+
+    /// รับผู้อนุมัติบน socket แยกต่างหาก (สิทธิ์ไฟล์ 0600) แอปไม่เห็น socket นี้
+    pub fn serve_approver(self: Arc<Self>, listener: UnixListener) -> io::Result<()> {
+        let active = Arc::new(AtomicUsize::new(0));
+        for stream in listener.incoming() {
+            let stream = stream?;
+            if active.fetch_add(1, Ordering::SeqCst) >= MAX_APPROVER_CONNECTIONS {
+                active.fetch_sub(1, Ordering::SeqCst);
+                continue;
+            }
+            let (broker, active) = (self.clone(), active.clone());
+            std::thread::spawn(move || {
+                if let Err(e) = broker.approver_connection(stream) {
+                    eprintln!("approver: {e}");
+                }
+                active.fetch_sub(1, Ordering::SeqCst);
+            });
+        }
+        Ok(())
     }
 
     fn connection(&self, s: UnixStream) -> io::Result<()> {

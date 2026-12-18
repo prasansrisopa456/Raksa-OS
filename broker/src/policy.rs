@@ -96,10 +96,7 @@ impl Policy {
             })
             .ok_or("no_rule")?;
         let risk = rule.risk.unwrap_or(Risk::Low).max_with(action.base_risk());
-        // ยังไม่มีหน้าจออนุมัติ: งานเสี่ยงสูงจึงปฏิเสธเสมอ และไม่มีคำสั่งใน IPC ให้อนุมัติ
-        if risk == Risk::High {
-            return Err("approval_required");
-        }
+        // เสี่ยงสูงไม่ถูกปฏิเสธที่นี่: broker ต้องรอคนอนุมัติ (ไม่มีช่องอนุมัติ = ปฏิเสธ)
         Ok(Grant {
             ttl_s: ttl_s.min(rule.max_ttl_s),
             risk,
@@ -174,10 +171,17 @@ mod tests {
 
     #[test]
     fn policy_cannot_lower_risk() {
-        assert_eq!(
-            reason(1000, "org.example.App", Action::Delete, "/data/reports"),
-            Some("approval_required")
-        );
+        let g = policy()
+            .decide(
+                1000,
+                "org.example.App",
+                Action::Delete,
+                Path::new("/data/reports"),
+                10,
+            )
+            .ok()
+            .unwrap();
+        assert_eq!(g.risk, Risk::High);
     }
 
     #[test]

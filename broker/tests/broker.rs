@@ -1,10 +1,14 @@
 //! พฤติกรรมที่แอปมองเห็น: รัน broker จริงบน socket จริง
-use raksa_broker::{broker::Broker, ipc, ipc::Request, policy::Action, policy::Policy};
+use raksa_broker::broker::{ApproverConfig, Broker};
+use raksa_broker::ipc::{ApproverRequest, ApproverResponse};
+use raksa_broker::{ipc, ipc::Request, policy::Action, policy::Policy};
 use std::io::Read;
+use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
+use std::time::Duration;
 
 struct Env {
     dir: PathBuf,
@@ -151,4 +155,200 @@ fn sandboxed_app_reads_only_through_broker() {
         "direct=blocked\nopen=ok content=hello\n"
     );
     assert_eq!(run("secret", "s.txt"), "direct=blocked\nrequest=no_rule\n");
+}
+
+// ---- ด่านอนุมัติ: งานเสี่ยงสูงต้องมีคนกด ----
+
+struct Approval {
+    env: Env,
+    request_socket: PathBuf,
+    approver_socket: PathBuf,
+    demo: PathBuf,
+}
+
+/// `approver_exe` = โปรแกรมที่ broker ยอมรับเป็นผู้อนุมัติ · None = ไม่เปิดช่องอนุมัติเลย
+fn approval_env(name: &str, approver_exe: Option<PathBuf>, timeout_ms: u64) -> Approval {
+    let env = Env::new(name);
+    let demo = std::fs::canonicalize(env!("CARGO_BIN_EXE_raksa-demo")).unwrap();
+    let uid = rustix::process::getuid().as_raw();
+    // risk = "high" ยกการอ่านขึ้นเป็นงานเสี่ยงสูง (นโยบายยกได้ ลดไม่ได้)
+    let policy = format!(
+        "[[rule]]\nuid={uid}\napp={:?}\naction=\"read\"\nresource={:?}\nmax_ttl_s=60\nrisk=\"high\"\n",
+        demo,
+        env.dir.join("allowed")
+    );
+    let mut broker = Broker::new(
+        Policy::parse(&policy).unwrap(),
+        &env.dir.join("audit.jsonl"),
+    )
+    .unwrap();
+    if let Some(exe) = approver_exe {
+        broker = broker.with_approver(ApproverConfig {
+            exe,
+            timeout: Duration::from_millis(timeout_ms),
+        });
+    }
+    let broker = Arc::new(broker);
+    let request_socket = env.dir.join("broker.sock");
+    let approver_socket = env.dir.join("approver.sock");
+    let l1 = UnixListener::bind(&request_socket).unwrap();
+    let l2 = UnixListener::bind(&approver_socket).unwrap();
+    let b = broker.clone();
+    std::thread::spawn(move || b.serve(l1));
+    std::thread::spawn(move || broker.serve_approver(l2));
+    Approval {
+        env,
+        request_socket,
+        approver_socket,
+        demo,
+    }
+}
+
+impl Approval {
+    /// เปิดแอปทดลองที่ถูกกักด้วย raksa-run แล้วรอผลในเธรดอื่น
+    fn run_app(&self) -> std::thread::JoinHandle<String> {
+        let child = Command::new(env!("CARGO_BIN_EXE_raksa-run"))
+            .arg(&self.demo)
+            .arg(&self.request_socket)
+            .arg(self.env.dir.join("allowed"))
+            .arg("a.txt")
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        std::thread::spawn(move || {
+            String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap()
+        })
+    }
+
+    fn approver(&self) -> (UnixStream, BufReader<UnixStream>) {
+        let s = UnixStream::connect(&self.approver_socket).unwrap();
+        let r = BufReader::new(s.try_clone().unwrap());
+        (s, r)
+    }
+}
+
+fn ask(
+    s: &mut UnixStream,
+    r: &mut BufReader<UnixStream>,
+    req: &ApproverRequest,
+) -> Option<ApproverResponse> {
+    writeln!(s, "{}", serde_json::to_string(req).unwrap()).ok()?;
+    let mut line = String::new();
+    (r.read_line(&mut line).ok()? > 0).then(|| serde_json::from_str(&line).unwrap())
+}
+
+/// รอจนมีคำขอค้างอยู่ แล้วคืนรายการแรก
+fn wait_pending(
+    s: &mut UnixStream,
+    r: &mut BufReader<UnixStream>,
+) -> raksa_broker::ipc::PendingView {
+    for _ in 0..100 {
+        let list = ask(s, r, &ApproverRequest::List).unwrap();
+        if let Some(p) = list.pending.into_iter().next() {
+            return p;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    panic!("ไม่มีคำขอค้าง");
+}
+
+#[test]
+fn approved_request_gets_the_file() {
+    let a = approval_env("approve", Some(std::env::current_exe().unwrap()), 20_000);
+    let app = a.run_app();
+    let (mut s, mut r) = a.approver();
+    let p = wait_pending(&mut s, &mut r);
+    // สิ่งที่คนเห็นมาจาก broker: ตัวตนจากเคอร์เนล และสิ่งที่ขอจริง
+    assert_eq!(p.app, a.demo.to_string_lossy());
+    assert_eq!(p.resource, a.env.dir.join("allowed"));
+    assert_eq!(p.action, Action::Read);
+    assert_eq!(p.ttl_s, 30);
+    let d = ask(
+        &mut s,
+        &mut r,
+        &ApproverRequest::Decide {
+            id: p.id,
+            approve: true,
+        },
+    )
+    .unwrap();
+    assert!(d.ok);
+    assert_eq!(
+        app.join().unwrap(),
+        "direct=blocked\nopen=ok content=hello\n"
+    );
+    // ตัดสินซ้ำไม่ได้ และรายการหายไปแล้ว
+    let again = ask(
+        &mut s,
+        &mut r,
+        &ApproverRequest::Decide {
+            id: p.id,
+            approve: false,
+        },
+    )
+    .unwrap();
+    assert_eq!(again.error.as_deref(), Some("unknown_id"));
+    let log = a.env.audit();
+    assert!(log.contains("\"op\":\"decide\"") && log.contains("\"approve\":true"));
+}
+
+#[test]
+fn refused_request_gets_nothing() {
+    let a = approval_env("refuse", Some(std::env::current_exe().unwrap()), 20_000);
+    let app = a.run_app();
+    let (mut s, mut r) = a.approver();
+    let p = wait_pending(&mut s, &mut r);
+    ask(
+        &mut s,
+        &mut r,
+        &ApproverRequest::Decide {
+            id: p.id,
+            approve: false,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        app.join().unwrap(),
+        "direct=blocked\nrequest=denied_by_user\n"
+    );
+    assert!(a.env.audit().contains("\"approve\":false"));
+}
+
+#[test]
+fn no_answer_means_no() {
+    let a = approval_env("timeout", Some(std::env::current_exe().unwrap()), 800);
+    assert_eq!(
+        a.run_app().join().unwrap(),
+        "direct=blocked\nrequest=approval_timeout\n"
+    );
+    // ไม่มีอะไรค้างอยู่หลังหมดเวลา
+    let (mut s, mut r) = a.approver();
+    assert!(ask(&mut s, &mut r, &ApproverRequest::List)
+        .unwrap()
+        .pending
+        .is_empty());
+}
+
+#[test]
+fn without_an_approver_high_risk_is_refused() {
+    let a = approval_env("noapprover", None, 0);
+    assert_eq!(
+        a.run_app().join().unwrap(),
+        "direct=blocked\nrequest=approval_required\n"
+    );
+}
+
+#[test]
+fn only_the_configured_program_can_approve() {
+    // ตั้งผู้อนุมัติเป็นโปรแกรมอื่น: โปรเซสทดสอบนี้เชื่อมต่อได้แต่ถูกตัดทิ้งทันที ไม่มีทางกดอนุมัติ
+    let a = approval_env("stranger", Some("/usr/bin/not-the-approver".into()), 800);
+    let app = a.run_app();
+    let (mut s, mut r) = a.approver();
+    let got = ask(&mut s, &mut r, &ApproverRequest::List);
+    assert!(got.is_none(), "คนแปลกหน้าต้องไม่ได้คำตอบ: {got:?}");
+    assert_eq!(
+        app.join().unwrap(),
+        "direct=blocked\nrequest=approval_timeout\n"
+    );
+    assert!(a.env.audit().contains("approver_connect"));
 }

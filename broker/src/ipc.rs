@@ -39,6 +39,37 @@ pub struct Response {
     pub risk: Option<Risk>,
 }
 
+/// ช่องของผู้อนุมัติ (หน้าจออนุมัติ) — แยก socket จากแอป · ข้อความที่แสดงให้คนอ่านมาจากฝั่ง broker ทั้งหมด
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ApproverRequest {
+    /// ขอรายการคำขอที่รออยู่
+    List,
+    /// ตัดสินคำขอหนึ่งรายการ · อนุมัติได้เฉพาะตามที่แอปขอมา แก้ resource/เวลาไม่ได้
+    Decide { id: u64, approve: bool },
+}
+
+/// คำขอที่รออนุมัติ ตามที่ broker อ่านจากเคอร์เนลและนโยบาย
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PendingView {
+    pub id: u64,
+    pub uid: u32,
+    pub app: String,
+    pub action: Action,
+    pub resource: PathBuf,
+    pub ttl_s: u64,
+    pub waited_s: u64,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct ApproverResponse {
+    pub ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending: Vec<PendingView>,
+}
+
 pub fn send_response(s: &UnixStream, r: &Response, fd: Option<&OwnedFd>) -> io::Result<()> {
     let mut line = serde_json::to_vec(r)?;
     line.push(b'\n');
