@@ -27,6 +27,9 @@ RUN --mount=type=secret,id=modkey --mount=type=secret,id=modcert set -eu; \
     # %post ของ akmod สั่งคอมไพล์ทันทีในฐานะ root แล้วล้ม จึงข้ามสคริปต์ของชุดไดรเวอร์ (คอมไพล์เองข้างล่าง) และรัน ldconfig เอง
     dnf -y install --setopt=install_weak_deps=False --setopt=tsflags=noscripts akmod-nvidia-580xx xorg-x11-drv-nvidia-580xx-cuda; \
     ldconfig; \
+    # สเปกของ RPM Fusion เลือกโมดูลเปิด/ปิดจาก "การ์ดที่เสียบอยู่ตอนสร้าง" · เครื่องสร้างไม่มีการ์ด จึงเลือกโมดูลเปิดซึ่ง Volta ใช้ไม่ได้
+    # ปิดการตรวจนี้ แล้วสเปกจะใช้โมดูล proprietary (ค่าตั้งต้น)
+    echo '%_without_kmod_nvidia_detect 1' > /etc/rpm/macros.raksa-nvidia; \
     # akmods คอมไพล์ในฐานะผู้ใช้ akmods จึงต้องอ่านกุญแจเซ็นได้ (กลุ่ม akmods เท่านั้น)
     install -d -m 0750 -g akmods /etc/pki/akmods/private; \
     install -m 0440 -g akmods /run/secrets/modkey /etc/pki/akmods/private/private_key.priv; \

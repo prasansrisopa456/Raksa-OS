@@ -15,7 +15,7 @@ info vermagic | grep -q "^$kver " || fail+=("vermagic=$(info vermagic)")
 # เซ็นด้วยกุญแจที่ส่งเข้ามา: sig_key ต้องเท่ากับ Subject Key Identifier ของใบรับรอง
 [ "$(info signer)" = "raksa-test-modsign" ] || fail+=("signer=$(info signer)")
 ski=$(openssl x509 -inform DER -in /cert.der -noout -ext subjectKeyIdentifier | tail -1 | tr -d ' ')
-[ "$(info sig_key | tr -d ' ')" = "$ski" ] || fail+=("sig_key")
+[ "$(info sig_key | tr -d ' ')" = "$ski" ] || fail+=("sig_key=$(info sig_key)/want=$ski")
 # โมดูล proprietary เท่านั้น (Volta ใช้โมดูลเปิดไม่ได้)
 [ "$(info license)" = NVIDIA ] || fail+=("license=$(info license)")
 
@@ -28,7 +28,8 @@ if (cd "$docs" && dnf -q download xorg-x11-drv-nvidia-580xx >/dev/null 2>&1 && r
 [ -x /usr/bin/nvidia-smi ] && ! ldd /usr/bin/nvidia-smi | grep -q 'not found' || fail+=("nvidia-smi")
 [ -x /usr/bin/nvidia-ctk ] || fail+=("nvidia-ctk")
 grep -q 'modprobe.blacklist=nouveau' /usr/lib/bootc/kargs.d/10-raksa-nvidia.toml || fail+=("nouveau")
-[ -e /usr/lib/systemd/system/multi-user.target.wants/raksa-nvidia-cdi.service ] || fail+=("cdi-service")
+# systemctl enable ในภาพเขียนลิงก์ไว้ใน /etc/systemd/system
+[ -e /etc/systemd/system/multi-user.target.wants/raksa-nvidia-cdi.service ] || [ -e /usr/lib/systemd/system/multi-user.target.wants/raksa-nvidia-cdi.service ] || fail+=("cdi-service")
 
 # ไม่เหลือกุญแจลับ เครื่องมือคอมไพล์ และซอร์สในภาพ
 [ -z "$(find / -xdev \( -name 'private_key*' -o -name '*.priv' \) 2>/dev/null)" ] || fail+=("key-left")
