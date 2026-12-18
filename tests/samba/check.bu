@@ -19,7 +19,12 @@ storage:
           # รีบูตหนึ่งรอบก่อน: บูตแรก Ignition เป็นคนเปิดดิสก์ บูตถัดไปต้องปลดล็อกเองด้วย TPM
           if [ ! -e /var/lib/raksa-rebooted ]; then
               # รอเตรียมดิสก์ให้เสร็จก่อน ไม่งั้นรีบูตจะตัดกลางทาง (กรณีนั้นทดสอบแยกใน disk.sh)
-              systemctl start raksa-disk@raksadata raksa-disk@raksabackup
+              if ! systemctl start raksa-disk@raksadata raksa-disk@raksabackup; then
+                  journalctl -b -u 'raksa-disk@*' -n 40 --no-pager > /dev/ttyS0
+                  say "RAKSA-CHECK disk-setup-failed"
+                  systemctl poweroff
+                  exit 1
+              fi
               touch /var/lib/raksa-rebooted
               sync
               systemctl reboot
@@ -66,7 +71,7 @@ storage:
           say "RAKSA-AVC total=$(echo -n "$all" | grep -c .) ours=$avc"
           [ "$avc" = 0 ] || say "$ours"
           disk=$(raksa-disk-test | tail -1)
-          [ "$auth" = ok ] || journalctl -b -u raksa-samba -u raksa-samba-build -n 30 --no-pager > /dev/ttyS0
+          [ "$auth" = ok ] || journalctl -b -u raksa-samba -u raksa-samba-build -u 'raksa-disk@*' -u var-srv-timemachine.mount -n 40 --no-pager > /dev/ttyS0
           fw=$(raksa-firewall-probe 2>/dev/null | tail -1)
           confine=$(raksa-confinement)
           say "RAKSA-CHECK selinux=$(getenforce) auth=$auth anon=$anon snapshot=$snapshot backup=$backup $(raksa-mdns-probe) avc=$avc $fw $confine dav: $dav davbackup=$davbackup $disk"

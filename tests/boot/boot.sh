@@ -74,6 +74,8 @@ if [ "$RESULT" = "$EXPECT" ]; then
     echo PASS
 else
     echo "FAIL (ดู serial log)"
+    # เก็บ log รอบที่ล้มไว้ ไม่ให้รอบถัดไปเขียนทับ
+    cp /cache/serial.log "/cache/serial-$SUITE-fail.log"
     tail -40 /cache/serial.log
     exit 1
 fi
