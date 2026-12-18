@@ -12,8 +12,15 @@ RestartSec=2
 NoNewPrivileges=yes
 RestrictAddressFamilies=AF_UNIX
 LockPersonality=yes
-# ยังไม่ใส่ ProtectSystem/PrivateTmp (ต้องใช้ user namespace ในยูนิตระดับผู้ใช้) จนกว่าจะยืนยันใต้ systemd จริง
-# broker อ่าน /proc/<pid>/ns และ exe ของผู้ขอ จึงห้ามใช้ PrivateUsers/ProtectProc
+# ไม่ใส่ ProtectSystem/PrivateTmp: ทั้งสองสร้าง mount namespace แยกให้ broker แต่ broker ตรวจว่าผู้อนุมัติและ portal
+# อยู่ namespace เดียวกับตัวเอง (กันโปรเจกต์ในแซนด์บ็อกซ์ปลอมตัว) · ใส่แล้วการอนุมัติจะถูกปฏิเสธทั้งหมด
+# broker อ่าน /proc/<pid>/ns และ exe ของผู้ขอ จึงห้ามใช้ PrivateUsers/ProtectProc เช่นกัน
+# ตัวเลือกด้านล่างไม่แตะ namespace
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
 
 [Install]
 WantedBy=default.target

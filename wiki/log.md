@@ -1,5 +1,6 @@
 # บันทึกงาน
 
+- 2026-12-19 · ยูนิต broker: เพิ่ม RestrictRealtime, RestrictSUIDSGID, MemoryDenyWriteExecute, SystemCallArchitectures, CapabilityBoundingSet ว่าง · ไม่ใส่ ProtectSystem/PrivateTmp เพราะสร้าง mount namespace แยกแล้ว broker จะปฏิเสธผู้อนุมัติ/portal (ตรวจ namespace เดียวกัน) · ยังไม่ผ่าน VM บน CI
 - 2026-12-19 · CI ผลจาก push 65a0c2a: desktop (รวมตรวจ broker ใน VM) boot portal ผ่าน · gpu ล้มเป็นครั้งแรกที่ตรวจจริง: สเปก akmod ของ RPM Fusion เลือกโมดูล "เปิด" เพราะเครื่องสร้างไม่มีการ์ด (license=Dual MIT/GPL, Volta ใช้ไม่ได้) → ตั้ง macro `_without_kmod_nvidia_detect` ใน Containerfile · แก้ path ตรวจ cdi-service · เพิ่มค่าจริงของ sig_key ในข้อความล้ม (ยังไม่รู้สาเหตุ) · ยังไม่ได้รันบน CI หลังแก้
 
 - 2026-12-19 · ภาพเดสก์ท็อปติดตั้ง broker + portal + หน้าต่างอนุมัติ (สร้างจากซอร์สบน Fedora 45, บริการระดับผู้ใช้เปิดทุกคน, portal Access → raksa ผ่าน gnome-portals.conf) · ตรวจในภาพ Silverblue จริง (arm64) ผ่าน · เพิ่มการตรวจใน VM ของ CI (`broker=ok brokersvc=active`) ยังไม่เคยรันบน CI
