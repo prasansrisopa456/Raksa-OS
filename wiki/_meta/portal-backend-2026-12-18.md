@@ -8,8 +8,10 @@
 
 **ทดสอบ** (`portal/test.sh`: fmt, clippy, test + dbus-daemon): 4/4 ผ่าน — อนุญาต/ปฏิเสธถึง portal, ข้อความแอปที่มี escape/ขึ้นบรรทัดใหม่/ยาว 5000 ตัวถูกกรองแสดงแยกจากชื่อแอป, ไม่ตอบ = ปฏิเสธภายในเวลา, เรียกผ่านชื่อบน session bus จริงได้
 
+**ทดสอบกับของจริง** (`portal/flatpak/test.sh`, 2026-12-19, container --privileged บน Debian): แอป Flatpak `org.raksa.PortalDemo` เรียก `org.freedesktop.portal.Camera.AccessCamera` ผ่าน gdbus → xdg-desktop-portal ตัวจริงเรียก backend ของเราตาม `.portal` + `portals.conf` → backend ได้ `app_id=org.raksa.PortalDemo` (ชื่อมาจาก sandbox ไม่ใช่จากแอป) · ใช้ `examples/record.rs` (ตัวทดสอบ ตอบอนุญาตเสมอ ไม่ถูกติดตั้งในภาพ) · ผ่านรอบแรก ยังไม่ทดสอบ: ปฏิเสธ/ยกเลิกผ่านตัวจริง, portal อื่น, การเรียกขึ้นด้วย D-Bus activation (ใช้เริ่มมือ)
+
 **หมายเหตุ build:** ใน Docker บน Mac ใช้ `CARGO_TARGET_DIR` ในตัว container (ไม่ใช่โฟลเดอร์ที่ mount) เพราะ `/cache` ให้ error `Bad address` ตอนสร้าง rlib ของ syn
 
-**ยังไม่ทำ:** ทดสอบกับ xdg-desktop-portal จริง+Flatpak · GUI · Request.Close · เชื่อม broker · FileChooser · รีวิวความปลอดภัย
+**ยังไม่ทำ:** GUI · Request.Close · เชื่อม broker · FileChooser · รีวิวความปลอดภัย
 
 **สถานะ deploy:** ยังไม่ push, ไม่ติดตั้งในภาพระบบ

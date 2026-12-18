@@ -14,3 +14,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: portal/test.sh
+      - name: ทดสอบกับ xdg-desktop-portal และ Flatpak ตัวจริง
+        run: portal/flatpak/test.sh

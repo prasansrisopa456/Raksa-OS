@@ -1,5 +1,6 @@
 # บันทึกงาน
 
+- 2026-12-19 · portal: ทดสอบกับ xdg-desktop-portal + Flatpak ตัวจริงผ่าน (แอปเรียก Camera portal → backend ได้ app_id จาก sandbox) · เพิ่ม `portal/flatpak/test.sh` และเข้า CI
 - 2026-12-18 · portal/: backend `org.freedesktop.impl.portal.Access` (zbus) ถามคนแล้วตอบ portal · ข้อความแอปถูกกรอง ไม่ตอบ = ปฏิเสธ · ทดสอบ 4/4 (รวมกับ dbus-daemon จริง) · ยังไม่ทดสอบกับ xdg-desktop-portal ตัวจริง/Flatpak
 - 2026-12-18 · broker: เขียนไฟล์ผ่านโทเค็น (`open_write` สร้างใหม่ O_EXCL 0600 / ทับไฟล์เดิม) ไม่ตาม symlink ไม่ออกนอกโฟลเดอร์ โทเค็นอ่านกับเขียนปนกันไม่ได้ · ทดสอบ 11/11
 - 2026-12-18 · broker: เพิ่มด่านอนุมัติงานเสี่ยงสูง (socket แยก, ผู้อนุมัติต้องเป็นโปรแกรมที่ตั้งไว้, หมดเวลา = ปฏิเสธ, audit ทุกการตัดสิน) + `raksa-approve` แบบข้อความ · ทดสอบ 8/8 ใน container · ยังไม่มี GUI/portal

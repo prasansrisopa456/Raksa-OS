@@ -1,0 +1,7 @@
+# ทดสอบ backend กับ xdg-desktop-portal และ Flatpak ตัวจริง (ต้องรันแบบ --privileged เพราะ bwrap)
+FROM rust:1
+RUN apt-get update -qq && apt-get install -y -qq flatpak xdg-desktop-portal dbus dbus-x11 \
+        xdg-dbus-proxy xdg-desktop-portal-gtk >/dev/null \
+    && flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo \
+    && flatpak install -y --noninteractive --no-related flathub org.freedesktop.Platform//25.08
+RUN useradd -m -u 1000 tester

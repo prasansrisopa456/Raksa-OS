@@ -3,7 +3,8 @@
 backend ของ xdg-desktop-portal (Rust, zbus) — ต้นแบบ · ทำ interface `org.freedesktop.impl.portal.Access` (หน้าต่างถามอนุญาต/ปฏิเสธ)
 
 ```sh
-./test.sh    # ต้องมี Docker · รัน fmt, clippy, test รวมทดสอบกับ dbus-daemon จริง
+./test.sh           # ต้องมี Docker · รัน fmt, clippy, test รวมทดสอบกับ dbus-daemon จริง
+./flatpak/test.sh   # แอป Flatpak จริง → xdg-desktop-portal จริง → backend ของเรา (container --privileged)
 ```
 
 | ไฟล์ | หน้าที่ |
@@ -21,7 +22,7 @@ backend ของ xdg-desktop-portal (Rust, zbus) — ต้นแบบ · ท�
 
 ## ยังไม่ได้ทำ
 
-- ยังไม่ผ่านการทดสอบกับ `xdg-desktop-portal` ตัวจริงและแอป Flatpak จริง (ทดสอบแค่เรียก interface ตรงผ่าน D-Bus)
+- ทดสอบกับ portal ตัวจริงแล้วเฉพาะทางเรียกผ่าน Camera portal (`AccessCamera`) · ยังไม่ได้ทดสอบ portal อื่น (Location, Screenshot ฯลฯ) หรือเดสก์ท็อปจริง
 - ยังไม่มีหน้าต่างกราฟิก (ใช้ tty) · ยังไม่ทำ Request object (`Close`) ที่ portal ใช้ยกเลิกคำถามที่ค้างอยู่
 - ยังไม่เชื่อมกับ broker: ตอนนี้ตอบเฉพาะคำถามสิทธิ์ของ portal เอง ไม่ได้ออกโทเค็นไฟล์
 - ยังไม่ทำ FileChooser backend (ให้ผู้ใช้เลือกไฟล์ให้แอป) · ยังไม่ผ่านรีวิวความปลอดภัยจากคนอื่น
