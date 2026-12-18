@@ -24,6 +24,13 @@ pub enum Request {
     },
     /// ใช้โทเค็นเปิดไฟล์หนึ่งไฟล์ใต้ resource ที่ได้รับ
     Open { token: String, path: PathBuf },
+    /// คำถามสิทธิ์จาก portal backend (ไม่เกี่ยวกับไฟล์) · รับเฉพาะโปรแกรม portal ที่ตั้งไว้เท่านั้น
+    /// `app_id` เชื่อได้เพราะผู้ส่งคือ portal ซึ่งอ่านจาก sandbox · title/body เป็นข้อความของแอป ไม่ยืนยัน
+    PortalAsk {
+        app_id: String,
+        title: String,
+        body: String,
+    },
     /// ใช้โทเค็นเขียนหนึ่งไฟล์ใต้ resource · ไม่สร้างโฟลเดอร์ ไม่ตามลิงก์
     OpenWrite {
         token: String,
@@ -70,10 +77,14 @@ pub struct PendingView {
     pub id: u64,
     pub uid: u32,
     pub app: String,
-    pub action: Action,
+    /// None = คำถามสิทธิ์จาก portal (ไม่ใช่การเข้าถึงไฟล์)
+    pub action: Option<Action>,
     pub resource: PathBuf,
     pub ttl_s: u64,
     pub waited_s: u64,
+    /// ข้อความที่แอปส่งมา (เฉพาะคำถามจาก portal) ต้องแสดงแยกเป็น "ไม่ยืนยัน"
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note_from_app: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]

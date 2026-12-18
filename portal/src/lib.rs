@@ -41,6 +41,35 @@ pub fn sanitize(s: &str) -> String {
     out
 }
 
+/// ส่งคำถามเข้า broker (ช่อง portal_ask) ให้ผู้อนุมัติตัวเดียวกับคำขอไฟล์เป็นคนตัดสิน และ broker เป็นผู้บันทึก audit
+/// broker รับเฉพาะโปรแกรมที่ตั้งเป็น portal ไว้เท่านั้น (ตรวจจาก exe ของผู้เรียก)
+pub struct BrokerPrompter {
+    pub socket: std::path::PathBuf,
+}
+
+impl Prompter for BrokerPrompter {
+    fn ask(&self, q: Question, timeout: Duration) -> Option<Decision> {
+        use std::io::{BufRead, Write};
+        let s = std::os::unix::net::UnixStream::connect(&self.socket).ok()?;
+        // broker รอผู้อนุมัติได้นานสุดเท่า timeout ของมันเอง เผื่อเวลาให้ตอบกลับ
+        s.set_read_timeout(Some(timeout + Duration::from_secs(5)))
+            .ok()?;
+        s.set_write_timeout(Some(Duration::from_secs(5))).ok()?;
+        let title = format!("{} {}", q.title_from_app, q.subtitle_from_app);
+        let req = serde_json::json!({"op": "portal_ask", "app_id": q.app_id,
+            "title": title.trim(), "body": q.body_from_app});
+        (&s).write_all(format!("{req}\n").as_bytes()).ok()?;
+        let mut line = String::new();
+        std::io::BufReader::new(&s).read_line(&mut line).ok()?;
+        let r: serde_json::Value = serde_json::from_str(&line).ok()?;
+        Some(if r["ok"].as_bool() == Some(true) {
+            Decision::Allow
+        } else {
+            Decision::Deny
+        })
+    }
+}
+
 pub struct Access {
     prompter: Arc<dyn Prompter>,
     timeout: Duration,

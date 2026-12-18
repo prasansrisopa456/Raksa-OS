@@ -9,14 +9,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 const USAGE: &str = "usage: raksa-broker <policy.toml> <audit.jsonl> <socket> \
-    [<approver.sock> <approver-program> [timeout_s]]";
+    [<approver.sock> <approver-program> [timeout_s [<portal-program>]]]";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (policy, audit, socket, approver) = match args.as_slice() {
         [p, a, s] => (p, a, s, None),
-        [p, a, s, sock, exe] => (p, a, s, Some((sock, exe, 60))),
-        [p, a, s, sock, exe, t] => (p, a, s, Some((sock, exe, t.parse()?))),
+        [p, a, s, sock, exe] => (p, a, s, Some((sock, exe, 60, None))),
+        [p, a, s, sock, exe, t] => (p, a, s, Some((sock, exe, t.parse()?, None))),
+        [p, a, s, sock, exe, t, portal] => (p, a, s, Some((sock, exe, t.parse()?, Some(portal)))),
         _ => return Err(USAGE.into()),
     };
     let policy = Policy::parse(&std::fs::read_to_string(policy)?)?;
@@ -25,7 +26,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         broker = broker.with_flatpak(Path::new(&run).join(".flatpak"));
     }
     let approver_listener = match approver {
-        Some((sock, exe, timeout_s)) => {
+        Some((sock, exe, timeout_s, portal)) => {
+            if let Some(portal) = portal {
+                broker = broker.with_portal(std::fs::canonicalize(portal)?);
+            }
             // ต้องเป็น path จริงของโปรแกรม เพราะ broker เทียบกับ /proc/<pid>/exe
             broker = broker.with_approver(ApproverConfig {
                 exe: std::fs::canonicalize(exe)?,

@@ -14,6 +14,8 @@
 | `raksa-demo` | แอปทดลอง |
 | `raksa-approve <approver.sock>` | หน้าต่างอนุมัติแบบข้อความ |
 
+รับคำถามจาก portal backend ได้ด้วย: `raksa-broker … <approver.sock> <โปรแกรมอนุมัติ> <timeout_s> <โปรแกรม portal>` ดู [portal/](../portal/README.md)
+
 ตัวอย่างนโยบาย: [policy.example.toml](policy.example.toml)
 
 ## ยังไม่ได้ทำ

@@ -1,5 +1,6 @@
 # บันทึกงาน
 
+- 2026-12-19 · portal เชื่อมเข้า broker: คำถามสิทธิ์จาก portal เข้าตารางรออนุมัติและ audit เดียวกับคำขอไฟล์ (`portal_ask`) · broker 14/14, portal 6/6, ทางครบแอป Flatpak→portal จริง→broker→ผู้อนุมัติ→audit ผ่านใน container · `raksa-portal` ไม่ถามผ่าน tty แล้ว
 - 2026-12-19 · portal: ทดสอบกับ xdg-desktop-portal + Flatpak ตัวจริงผ่าน (แอปเรียก Camera portal → backend ได้ app_id จาก sandbox) · เพิ่ม `portal/flatpak/test.sh` และเข้า CI
 - 2026-12-18 · portal/: backend `org.freedesktop.impl.portal.Access` (zbus) ถามคนแล้วตอบ portal · ข้อความแอปถูกกรอง ไม่ตอบ = ปฏิเสธ · ทดสอบ 4/4 (รวมกับ dbus-daemon จริง) · ยังไม่ทดสอบกับ xdg-desktop-portal ตัวจริง/Flatpak
 - 2026-12-18 · broker: เขียนไฟล์ผ่านโทเค็น (`open_write` สร้างใหม่ O_EXCL 0600 / ทับไฟล์เดิม) ไม่ตาม symlink ไม่ออกนอกโฟลเดอร์ โทเค็นอ่านกับเขียนปนกันไม่ได้ · ทดสอบ 11/11

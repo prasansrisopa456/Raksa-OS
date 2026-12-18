@@ -41,9 +41,10 @@ struct Token {
 /// คำขอเสี่ยงสูงที่รอคนตัดสิน — เก็บเฉพาะสิ่งที่ broker รู้เอง ไม่มีข้อความจากแอป
 struct Pending {
     subject: Subject,
-    action: Action,
+    action: Option<Action>,
     resource: PathBuf,
     ttl_s: u64,
+    note: Option<String>,
     since: Instant,
     decision: Option<bool>,
 }
@@ -65,6 +66,8 @@ pub struct ApproverConfig {
 pub struct Broker {
     policy: Policy,
     approver: Option<ApproverConfig>,
+    /// โปรแกรม portal backend ที่ถามแทนแอปได้ (path เต็ม) · ไม่ตั้ง = ไม่รับ portal_ask
+    portal_exe: Option<PathBuf>,
     approvals: Mutex<Approvals>,
     wake: Condvar,
     tokens: Mutex<HashMap<String, Token>>,
@@ -175,6 +178,30 @@ fn open_under(
     Ok(fd)
 }
 
+/// ตัดข้อความของแอปก่อนเก็บลง log/หน้าจอ: อักขระควบคุมกลายเป็นช่องว่าง ยาวเกิน 300 ตัวถูกตัด
+fn clip(s: &str) -> String {
+    s.chars()
+        .take(300)
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
+}
+
+/// ผู้ถามที่ portal ระบุ: app_id ว่าง = โปรแกรมนอก sandbox · รูปแบบแปลก = ปฏิเสธ
+fn portal_subject(uid: u32, app_id: &str) -> Option<Subject> {
+    let ok = app_id.len() <= 255
+        && app_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+    ok.then(|| Subject {
+        uid,
+        app: if app_id.is_empty() {
+            "portal:host".into()
+        } else {
+            format!("flatpak:{app_id}")
+        },
+    })
+}
+
 fn deny(error: &str) -> Response {
     Response {
         error: Some(error.into()),
@@ -188,6 +215,7 @@ impl Broker {
         Ok(Broker {
             policy,
             approver: None,
+            portal_exe: None,
             approvals: Mutex::new(Approvals::default()),
             wake: Condvar::new(),
             tokens: Mutex::new(HashMap::new()),
@@ -199,6 +227,12 @@ impl Broker {
     /// เปิดทางอนุมัติ: ไม่เรียกฟังก์ชันนี้ = งานเสี่ยงสูงถูกปฏิเสธทั้งหมด
     pub fn with_approver(mut self, cfg: ApproverConfig) -> Self {
         self.approver = Some(cfg);
+        self
+    }
+
+    /// ให้โปรแกรม portal backend ส่งคำถามสิทธิ์เข้าหน้าจออนุมัติเดียวกัน
+    pub fn with_portal(mut self, exe: PathBuf) -> Self {
+        self.portal_exe = Some(exe);
         self
     }
 
@@ -253,6 +287,31 @@ impl Broker {
             } => {
                 let detail = json!({"op": "request", "action": action, "resource": resource, "ttl_s": ttl_s});
                 (detail, self.issue(who, action, resource, ttl_s), None)
+            }
+            Request::PortalAsk {
+                app_id,
+                title,
+                body,
+            } => {
+                let detail = json!({"op": "portal_ask", "app_id": clip(&app_id),
+                    "title": clip(&title), "body": clip(&body)});
+                let is_portal = self.portal_exe.as_deref().map(|p| p.to_string_lossy())
+                    == Some(std::borrow::Cow::Borrowed(who.app.as_str()));
+                if !is_portal {
+                    return (detail, deny("not_portal"), None);
+                }
+                let Some(asker) = portal_subject(who.uid, &app_id) else {
+                    return (detail, deny("bad_app_id"), None);
+                };
+                let note = format!("{} / {}", clip(&title), clip(&body));
+                let r = match self.await_approval(&asker, None, Path::new(""), 0, Some(note)) {
+                    Ok(()) => Response {
+                        ok: true,
+                        ..Default::default()
+                    },
+                    Err(e) => deny(e),
+                };
+                (detail, r, None)
             }
             Request::OpenWrite { token, path, mode } => {
                 let tokens = self.tokens.lock().unwrap();
@@ -319,7 +378,7 @@ impl Broker {
             return deny("not_implemented");
         }
         if grant.risk == Risk::High {
-            if let Err(e) = self.await_approval(who, action, &resource, grant.ttl_s) {
+            if let Err(e) = self.await_approval(who, Some(action), &resource, grant.ttl_s, None) {
                 return deny(e);
             }
         }
@@ -355,9 +414,10 @@ impl Broker {
     fn await_approval(
         &self,
         who: &Subject,
-        action: Action,
+        action: Option<Action>,
         resource: &Path,
         ttl_s: u64,
+        note: Option<String>,
     ) -> Result<(), &'static str> {
         let Some(cfg) = &self.approver else {
             return Err("approval_required");
@@ -382,6 +442,7 @@ impl Broker {
                 action,
                 resource: resource.to_path_buf(),
                 ttl_s,
+                note,
                 since,
                 decision: None,
             },
@@ -438,6 +499,7 @@ impl Broker {
                         resource: p.resource.clone(),
                         ttl_s: p.ttl_s,
                         waited_s: p.since.elapsed().as_secs(),
+                        note_from_app: p.note.clone(),
                     })
                     .collect();
                 pending.sort_by_key(|p| p.id);

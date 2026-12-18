@@ -29,10 +29,11 @@ fn plain(s: &str) -> String {
 fn action_th(p: &PendingView) -> &'static str {
     use raksa_broker::policy::Action::*;
     match p.action {
-        Read => "อ่านไฟล์",
-        Write => "เขียนไฟล์",
-        Delete => "ลบไฟล์",
-        NetSend => "ส่งข้อมูลออกเครือข่าย",
+        Some(Read) => "อ่านไฟล์",
+        Some(Write) => "เขียนไฟล์",
+        Some(Delete) => "ลบไฟล์",
+        Some(NetSend) => "ส่งข้อมูลออกเครือข่าย",
+        None => "สิทธิ์ผ่าน portal (เช่น กล้อง ตำแหน่ง)",
     }
 }
 
@@ -55,6 +56,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "\n=== คำขออนุมัติ #{} ===\nแอป      : {}\nผู้ใช้    : uid {}\nต้องการ  : {}\nที่       : {}\nนาน      : {} วินาที\nรอมา     : {} วินาที",
                 p.id, plain(&p.app), p.uid, action_th(&p), plain(&p.resource.to_string_lossy()), p.ttl_s, p.waited_s
             )?;
+            if let Some(note) = &p.note_from_app {
+                writeln!(tty_out, "ข้อความจากแอป (ไม่ยืนยัน): {}", plain(note))?;
+            }
             write!(tty_out, "อนุมัติหรือไม่? [y = อนุมัติ / อย่างอื่น = ปฏิเสธ]: ")?;
             tty_out.flush()?;
             let mut answer = String::new();

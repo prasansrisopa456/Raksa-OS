@@ -1,9 +1,9 @@
 name: portal
 on:
   push:
-    paths: ["portal/**", ".github/workflows/portal.yml"]
+    paths: ["portal/**", "broker/**", ".github/workflows/portal.yml"]
   pull_request:
-    paths: ["portal/**", ".github/workflows/portal.yml"]
+    paths: ["portal/**", "broker/**", ".github/workflows/portal.yml"]
   workflow_dispatch:
 permissions:
   contents: read

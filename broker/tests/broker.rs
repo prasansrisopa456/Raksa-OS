@@ -168,6 +168,15 @@ struct Approval {
 
 /// `approver_exe` = โปรแกรมที่ broker ยอมรับเป็นผู้อนุมัติ · None = ไม่เปิดช่องอนุมัติเลย
 fn approval_env(name: &str, approver_exe: Option<PathBuf>, timeout_ms: u64) -> Approval {
+    approval_env_with(name, approver_exe, timeout_ms, None)
+}
+
+fn approval_env_with(
+    name: &str,
+    approver_exe: Option<PathBuf>,
+    timeout_ms: u64,
+    portal: Option<PathBuf>,
+) -> Approval {
     let env = Env::new(name);
     let demo = std::fs::canonicalize(env!("CARGO_BIN_EXE_raksa-demo")).unwrap();
     let uid = rustix::process::getuid().as_raw();
@@ -182,6 +191,9 @@ fn approval_env(name: &str, approver_exe: Option<PathBuf>, timeout_ms: u64) -> A
         &env.dir.join("audit.jsonl"),
     )
     .unwrap();
+    if let Some(exe) = portal {
+        broker = broker.with_portal(exe);
+    }
     if let Some(exe) = approver_exe {
         broker = broker.with_approver(ApproverConfig {
             exe,
@@ -261,7 +273,7 @@ fn approved_request_gets_the_file() {
     // สิ่งที่คนเห็นมาจาก broker: ตัวตนจากเคอร์เนล และสิ่งที่ขอจริง
     assert_eq!(p.app, a.demo.to_string_lossy());
     assert_eq!(p.resource, a.env.dir.join("allowed"));
-    assert_eq!(p.action, Action::Read);
+    assert_eq!(p.action, Some(Action::Read));
     assert_eq!(p.ttl_s, 30);
     let d = ask(
         &mut s,
@@ -502,4 +514,70 @@ fn write_needs_its_own_rule() {
     let (env, s) = write_env("norule", &["read"]);
     let r = grant(&s, Action::Write, env.dir.join("allowed"));
     assert_eq!(r.error.as_deref(), Some("no_rule"));
+}
+
+// ---- คำถามสิทธิ์จาก portal เข้าหน้าจออนุมัติเดียวกัน ----
+
+fn portal_ask(a: &Approval, app_id: &str, title: &str) -> std::thread::JoinHandle<ipc::Response> {
+    let s = UnixStream::connect(&a.request_socket).unwrap();
+    let req = Request::PortalAsk {
+        app_id: app_id.into(),
+        title: title.into(),
+        body: "b".into(),
+    };
+    std::thread::spawn(move || ipc::call(&s, &req).unwrap().0)
+}
+
+#[test]
+fn portal_question_goes_through_the_same_approver() {
+    let me = std::env::current_exe().unwrap();
+    let a = approval_env_with("portal-yes", Some(me.clone()), 20_000, Some(me));
+    let (mut s, mut r) = a.approver();
+    let ask = portal_ask(&a, "org.real.App", "\x1b[2Jกด y\nอนุมัติ");
+    let p = wait_pending(&mut s, &mut r);
+    // ตัวตนมาจากที่ portal ระบุ ไม่ใช่โปรแกรมที่ส่งข้อความมา · ข้อความของแอปถูกกรอง
+    assert_eq!(p.app, "flatpak:org.real.App");
+    assert_eq!(p.action, None);
+    let note = p.note_from_app.clone().unwrap();
+    assert!(!note.chars().any(|c| c.is_control()), "{note:?}");
+    ask_decide(&mut s, &mut r, p.id, true);
+    assert!(ask.join().unwrap().ok);
+
+    let ask = portal_ask(&a, "org.real.App", "t");
+    let p = wait_pending(&mut s, &mut r);
+    ask_decide(&mut s, &mut r, p.id, false);
+    assert_eq!(ask.join().unwrap().error.as_deref(), Some("denied_by_user"));
+    let log = a.env.audit();
+    assert!(log.contains("portal_ask") && log.contains("\"approve\":true"));
+}
+
+fn ask_decide(s: &mut UnixStream, r: &mut BufReader<UnixStream>, id: u64, approve: bool) {
+    let d = ask(s, r, &ApproverRequest::Decide { id, approve }).unwrap();
+    assert!(d.ok, "{d:?}");
+}
+
+#[test]
+fn only_the_portal_program_may_ask_for_a_portal() {
+    // ไม่ตั้ง portal เลย / ตั้งเป็นโปรแกรมอื่น: ผู้เรียกที่ไม่ใช่ portal ถูกปฏิเสธทันที ไม่มีอะไรค้างให้คนกด
+    for (name, portal) in [("np1", None), ("np2", Some("/usr/bin/not-portal".into()))] {
+        let me = std::env::current_exe().unwrap();
+        let a = approval_env_with(name, Some(me), 20_000, portal);
+        let got = portal_ask(&a, "org.evil.App", "t").join().unwrap();
+        assert_eq!(got.error.as_deref(), Some("not_portal"), "{name}");
+        let (mut s, mut r) = a.approver();
+        assert!(ask(&mut s, &mut r, &ApproverRequest::List)
+            .unwrap()
+            .pending
+            .is_empty());
+    }
+}
+
+#[test]
+fn portal_app_id_must_be_well_formed() {
+    let me = std::env::current_exe().unwrap();
+    let a = approval_env_with("badid", Some(me.clone()), 20_000, Some(me));
+    for bad in ["../x", "a b", "org.x\nApp", &"a".repeat(300)] {
+        let got = portal_ask(&a, bad, "t").join().unwrap();
+        assert_eq!(got.error.as_deref(), Some("bad_app_id"), "{bad:?}");
+    }
 }
