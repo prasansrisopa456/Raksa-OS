@@ -1,5 +1,6 @@
 # Raksa OS — LLM wiki
 
+- [approver-ui](../approver-ui/README.md) — หน้าต่างอนุมัติ GTK4
 - [portal](../portal/README.md) — backend xdg-desktop-portal (Access)
 - [broker ด่านอนุมัติ](_meta/broker-approval-2026-12-18.md) — งานเสี่ยงสูงรอคนกด
 - [Tesla V100](_meta/nvidia-v100-2026-12-18.md) — ไดรเวอร์ NVIDIA สาขา 580 + โมดูลที่เซ็นเอง
