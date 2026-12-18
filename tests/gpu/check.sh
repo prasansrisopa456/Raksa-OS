@@ -12,10 +12,10 @@ info() { modinfo -F "$1" "$tmp/nvidia.ko" 2>/dev/null | head -1; }
 
 [ "$(info version)" = "$want" ] || fail+=("version=$(info version)")
 info vermagic | grep -q "^$kver " || fail+=("vermagic=$(info vermagic)")
-# เซ็นด้วยกุญแจที่ส่งเข้ามา: sig_key ต้องเท่ากับ Subject Key Identifier ของใบรับรอง
+# เซ็นด้วยกุญแจที่ส่งเข้ามา: โมดูลเซ็นแบบ PKCS#7 ซึ่ง modinfo แสดง sig_key เป็น "เลขซีเรียลของใบรับรอง" (ไม่ใช่ SKI)
 [ "$(info signer)" = "raksa-test-modsign" ] || fail+=("signer=$(info signer)")
-ski=$(openssl x509 -inform DER -in /cert.der -noout -ext subjectKeyIdentifier | tail -1 | tr -d ' ')
-[ "$(info sig_key | tr -d ' ')" = "$ski" ] || fail+=("sig_key=$(info sig_key)/want=$ski")
+serial=$(openssl x509 -inform DER -in /cert.der -noout -serial | sed 's/^serial=//' | fold -w2 | paste -sd: -)
+[ "$(info sig_key | tr -d ' ')" = "$serial" ] || fail+=("sig_key=$(info sig_key)/want=$serial")
 # โมดูล proprietary เท่านั้น (Volta ใช้โมดูลเปิดไม่ได้)
 [ "$(info license)" = NVIDIA ] || fail+=("license=$(info license)")
 
