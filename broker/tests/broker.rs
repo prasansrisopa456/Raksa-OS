@@ -1,6 +1,6 @@
 //! พฤติกรรมที่แอปมองเห็น: รัน broker จริงบน socket จริง
 use raksa_broker::broker::{ApproverConfig, Broker};
-use raksa_broker::ipc::{ApproverRequest, ApproverResponse};
+use raksa_broker::ipc::{ApproverRequest, ApproverResponse, WriteMode};
 use raksa_broker::{ipc, ipc::Request, policy::Action, policy::Policy};
 use std::io::Read;
 use std::io::{BufRead, BufReader, Write};
@@ -351,4 +351,155 @@ fn only_the_configured_program_can_approve() {
         "direct=blocked\nrequest=approval_timeout\n"
     );
     assert!(a.env.audit().contains("approver_connect"));
+}
+
+// ---- เขียนไฟล์ผ่าน broker ----
+
+fn write_env(name: &str, rules: &[&str]) -> (Env, UnixStream) {
+    let env = Env::new(name);
+    let uid = rustix::process::getuid().as_raw();
+    let app = std::env::current_exe().unwrap();
+    let policy: String = rules
+        .iter()
+        .map(|a| {
+            format!(
+                "[[rule]]\nuid={uid}\napp={:?}\naction=\"{a}\"\nresource={:?}\nmax_ttl_s=60\n",
+                app,
+                env.dir.join("allowed")
+            )
+        })
+        .collect();
+    let broker = Broker::new(
+        Policy::parse(&policy).unwrap(),
+        &env.dir.join("audit.jsonl"),
+    )
+    .unwrap();
+    let socket = env.dir.join("broker.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    std::thread::spawn(move || Arc::new(broker).serve(listener));
+    let s = UnixStream::connect(&socket).unwrap();
+    (env, s)
+}
+
+fn grant(s: &UnixStream, action: Action, resource: PathBuf) -> ipc::Response {
+    ipc::call(
+        s,
+        &Request::Request {
+            action,
+            resource,
+            ttl_s: 30,
+        },
+    )
+    .unwrap()
+    .0
+}
+
+/// คืน (เขียนสำเร็จหรือไม่, error)
+fn write_file(
+    s: &UnixStream,
+    token: &str,
+    path: &str,
+    mode: WriteMode,
+    data: &str,
+) -> Option<String> {
+    let (r, fd) = ipc::call(
+        s,
+        &Request::OpenWrite {
+            token: token.into(),
+            path: path.into(),
+            mode,
+        },
+    )
+    .unwrap();
+    match fd {
+        Some(fd) => {
+            std::io::Write::write_all(&mut std::fs::File::from(fd), data.as_bytes()).unwrap();
+            None
+        }
+        None => Some(r.error.unwrap()),
+    }
+}
+
+#[test]
+fn write_stays_inside_the_granted_folder() {
+    let (env, s) = write_env("write", &["read", "write"]);
+    let dir = env.dir.join("allowed");
+    let secret = std::fs::read_to_string(env.dir.join("secret/s.txt")).unwrap();
+    let w = grant(&s, Action::Write, dir.clone()).token.unwrap();
+
+    // สร้างไฟล์ใหม่ได้ สิทธิ์ 0600 และสร้างซ้ำไม่ได้
+    assert_eq!(
+        write_file(&s, &w, "new.txt", WriteMode::CreateNew, "hi"),
+        None
+    );
+    assert_eq!(std::fs::read_to_string(dir.join("new.txt")).unwrap(), "hi");
+    let perm = std::os::unix::fs::PermissionsExt::mode(
+        &std::fs::metadata(dir.join("new.txt"))
+            .unwrap()
+            .permissions(),
+    );
+    assert_eq!(perm & 0o777, 0o600);
+    assert_eq!(
+        write_file(&s, &w, "new.txt", WriteMode::CreateNew, "x").as_deref(),
+        Some("open_failed")
+    );
+    // ทับไฟล์เดิมได้ตัดทิ้งก่อนเขียน
+    assert_eq!(write_file(&s, &w, "a.txt", WriteMode::Truncate, "Z"), None);
+    assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "Z");
+
+    // ลิงก์ที่วางดักไว้ / ออกนอกโฟลเดอร์ / ไม่ใช่ไฟล์ธรรมดา / ไม่มีไฟล์
+    let absolute = env.dir.join("secret/s.txt");
+    for (path, mode, want) in [
+        ("link", WriteMode::CreateNew, "open_failed"),
+        ("link", WriteMode::Truncate, "open_failed"),
+        ("linkdir/s.txt", WriteMode::Truncate, "open_failed"),
+        ("linkdir/new", WriteMode::CreateNew, "open_failed"),
+        ("../secret/s.txt", WriteMode::Truncate, "open_failed"),
+        ("../secret/new", WriteMode::CreateNew, "open_failed"),
+        (
+            absolute.to_str().unwrap(),
+            WriteMode::Truncate,
+            "open_failed",
+        ),
+        // เคอร์เนลปฏิเสธการเปิดโฟลเดอร์เพื่อเขียนเอง (EISDIR)
+        ("sub", WriteMode::Truncate, "open_failed"),
+        ("missing", WriteMode::Truncate, "open_failed"),
+        ("nodir/x", WriteMode::CreateNew, "open_failed"),
+    ] {
+        assert_eq!(
+            write_file(&s, &w, path, mode, "PWNED").as_deref(),
+            Some(want),
+            "{path}"
+        );
+    }
+    assert_eq!(
+        std::fs::read_to_string(env.dir.join("secret/s.txt")).unwrap(),
+        secret
+    );
+    assert!(!env.dir.join("secret/new").exists());
+    assert!(env.audit().contains("\"op\":\"open_write\""));
+}
+
+#[test]
+fn read_and_write_tokens_do_not_mix() {
+    let (env, s) = write_env("mix", &["read", "write"]);
+    let dir = env.dir.join("allowed");
+    let r = grant(&s, Action::Read, dir.clone()).token.unwrap();
+    let w = grant(&s, Action::Write, dir).token.unwrap();
+    assert_eq!(
+        write_file(&s, &r, "a.txt", WriteMode::Truncate, "x").as_deref(),
+        Some("bad_token")
+    );
+    assert_eq!(open(&s, &w, "a.txt").1.as_deref(), Some("bad_token"));
+    assert_eq!(
+        std::fs::read_to_string(env.dir.join("allowed/a.txt")).unwrap(),
+        "hello"
+    );
+}
+
+#[test]
+fn write_needs_its_own_rule() {
+    let (env, s) = write_env("norule", &["read"]);
+    let r = grant(&s, Action::Write, env.dir.join("allowed"));
+    assert_eq!(r.error.as_deref(), Some("no_rule"));
 }

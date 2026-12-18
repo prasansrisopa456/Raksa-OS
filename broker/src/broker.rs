@@ -1,8 +1,9 @@
 use crate::ipc::{
-    send_response, ApproverRequest, ApproverResponse, PendingView, Request, Response, MAX_LINE,
+    send_response, ApproverRequest, ApproverResponse, PendingView, Request, Response, WriteMode,
+    MAX_LINE,
 };
 use crate::policy::{is_clean_absolute, Action, Policy, Risk};
-use rustix::fs::{fstat, openat2, FileType, Mode, OFlags, ResolveFlags, CWD};
+use rustix::fs::{fstat, ftruncate, openat2, FileType, Mode, OFlags, ResolveFlags, CWD};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs::File;
@@ -31,6 +32,7 @@ pub struct Subject {
 
 struct Token {
     subject: Subject,
+    action: Action,
     resource: PathBuf,
     risk: Risk,
     expires: Instant,
@@ -121,7 +123,32 @@ fn new_token_id() -> io::Result<String> {
 /// เปิดไฟล์ธรรมดาใต้ root เท่านั้น: ห้าม symlink, ห้าม `..`, ห้ามออกนอก root
 /// ไม่ส่ง fd ของโฟลเดอร์ เพราะผู้รับ openat("..") ต่อได้
 fn open_beneath(root: &Path, rel: &Path) -> Result<OwnedFd, &'static str> {
-    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK;
+    open_under(root, rel, OFlags::RDONLY, Mode::empty(), None)
+}
+
+/// เขียนไฟล์ใต้ root: สร้างใหม่แบบ O_EXCL (ไม่ตาม symlink ที่วางดักไว้) หรือทับไฟล์ธรรมดาเดิม
+/// สิทธิ์ไฟล์ใหม่ 0600 · การตัดไฟล์ทำหลังตรวจว่าเป็นไฟล์ธรรมดาแล้วเท่านั้น
+fn open_write_beneath(root: &Path, rel: &Path, mode: WriteMode) -> Result<OwnedFd, &'static str> {
+    match mode {
+        WriteMode::CreateNew => open_under(
+            root,
+            rel,
+            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL,
+            Mode::from_raw_mode(0o600),
+            None,
+        ),
+        WriteMode::Truncate => open_under(root, rel, OFlags::WRONLY, Mode::empty(), Some(())),
+    }
+}
+
+fn open_under(
+    root: &Path,
+    rel: &Path,
+    access: OFlags,
+    create_mode: Mode,
+    truncate: Option<()>,
+) -> Result<OwnedFd, &'static str> {
+    let flags = access | OFlags::CLOEXEC | OFlags::NONBLOCK;
     let dir = openat2(
         CWD,
         root,
@@ -134,13 +161,16 @@ fn open_beneath(root: &Path, rel: &Path) -> Result<OwnedFd, &'static str> {
         &dir,
         rel,
         flags,
-        Mode::empty(),
+        create_mode,
         ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS,
     )
     .map_err(|_| "open_failed")?;
     let st = fstat(&fd).map_err(|_| "open_failed")?;
     if FileType::from_raw_mode(st.st_mode) != FileType::RegularFile {
         return Err("not_a_file");
+    }
+    if truncate.is_some() {
+        ftruncate(&fd, 0).map_err(|_| "open_failed")?;
     }
     Ok(fd)
 }
@@ -224,12 +254,36 @@ impl Broker {
                 let detail = json!({"op": "request", "action": action, "resource": resource, "ttl_s": ttl_s});
                 (detail, self.issue(who, action, resource, ttl_s), None)
             }
+            Request::OpenWrite { token, path, mode } => {
+                let tokens = self.tokens.lock().unwrap();
+                let found = tokens.get(&token).filter(|t| {
+                    t.subject == *who && t.expires > Instant::now() && t.action == Action::Write
+                });
+                let Some(t) = found else {
+                    let d = json!({"op": "open_write", "path": path});
+                    return (d, deny("bad_token"), None);
+                };
+                let detail = json!({"op": "open_write", "resource": t.resource,
+                    "path": path, "mode": mode});
+                match open_write_beneath(&t.resource, &path, mode) {
+                    Ok(fd) => {
+                        let ok = Response {
+                            ok: true,
+                            risk: Some(t.risk),
+                            ..Default::default()
+                        };
+                        (detail, ok, Some(fd))
+                    }
+                    Err(e) => (detail, deny(e), None),
+                }
+            }
             Request::Open { token, path } => {
                 let tokens = self.tokens.lock().unwrap();
                 // โทเค็นของคนอื่นตอบเหมือนไม่มีอยู่
-                let found = tokens
-                    .get(&token)
-                    .filter(|t| t.subject == *who && t.expires > Instant::now());
+                // โทเค็นอ่านใช้เขียนไม่ได้ และกลับกัน
+                let found = tokens.get(&token).filter(|t| {
+                    t.subject == *who && t.expires > Instant::now() && t.action == Action::Read
+                });
                 let Some(t) = found else {
                     return (json!({"op": "open", "path": path}), deny("bad_token"), None);
                 };
@@ -260,8 +314,8 @@ impl Broker {
             Ok(g) => g,
             Err(e) => return deny(e),
         };
-        // ต้นแบบบังคับได้เฉพาะการอ่าน (เช็คก่อนรออนุมัติ ไม่ให้ผู้ใช้เห็นหน้าจอของสิ่งที่ทำไม่ได้)
-        if action != Action::Read {
+        // ต้นแบบบังคับได้เฉพาะอ่านกับเขียน (เช็คก่อนรออนุมัติ ไม่ให้ผู้ใช้เห็นหน้าจอของสิ่งที่ทำไม่ได้)
+        if !matches!(action, Action::Read | Action::Write) {
             return deny("not_implemented");
         }
         if grant.risk == Risk::High {
@@ -282,6 +336,7 @@ impl Broker {
             id.clone(),
             Token {
                 subject: who.clone(),
+                action,
                 resource,
                 risk: grant.risk,
                 expires: now + Duration::from_secs(grant.ttl_s),

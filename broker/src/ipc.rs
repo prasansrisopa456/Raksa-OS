@@ -24,6 +24,21 @@ pub enum Request {
     },
     /// ใช้โทเค็นเปิดไฟล์หนึ่งไฟล์ใต้ resource ที่ได้รับ
     Open { token: String, path: PathBuf },
+    /// ใช้โทเค็นเขียนหนึ่งไฟล์ใต้ resource · ไม่สร้างโฟลเดอร์ ไม่ตามลิงก์
+    OpenWrite {
+        token: String,
+        path: PathBuf,
+        mode: WriteMode,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WriteMode {
+    /// สร้างไฟล์ใหม่ ถ้ามีอยู่แล้วล้มเหลว (ไม่ทับของเดิมโดยไม่ตั้งใจ)
+    CreateNew,
+    /// ทับไฟล์ธรรมดาที่มีอยู่ (ตัดเหลือ 0 ไบต์) ไม่สร้างใหม่
+    Truncate,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
