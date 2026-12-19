@@ -40,7 +40,7 @@ Written in Rust ([broker/](broker/)), run as a user-level service, not as root.
   - Delete (high risk): only regular files, never folders; a person must approve
 - **Common bypasses blocked.** Every file open uses `openat2` forbidding escape from the folder and following symbolic links, so `..`, absolute paths or planted links cannot lead to another file (each case is tested). The app receives an already-opened file, not a path.
 - **Human approval gate.** High-risk work waits on a separate channel open only to the approver. The approver's program and user are checked, an app cannot approve itself, and a cap on pending requests stops the screen being flooded. No answer in time = refuse.
-- **GTK4 approval window** ([approver-ui/](approver-ui/)) shows the app name from the verified identity, a risk-coloured badge, the folder and the duration. The Approve button is delayed 1 second to prevent mis-clicks, Deny is the default, and closing the window = deny. Text from the app is shown in a separate box labelled "unverified", with control characters stripped.
+- **GTK4 approval window** ([approver-ui/](approver-ui/)) shows the app name from the verified identity, a risk-coloured badge, the folder and the duration. The Approve button is delayed 1 second to prevent mis-clicks, Deny is the default, and closing the window = deny. Text from the app is shown in a separate box labelled "unverified", with control characters stripped. The window is in Thai or English according to the machine's locale.
 
 <p align="center"><img src="docs/assets/approve-dialog.png" alt="Approval window" width="420"></p>
 

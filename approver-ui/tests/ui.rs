@@ -2,7 +2,7 @@
 //! การ "กดปุ่ม" ทำใน โค้ดทดสอบนี้เท่านั้น (emit_clicked) ตัวโปรแกรมจริงไม่มีช่องกดแทนคน
 use gtk::prelude::*;
 use gtk4 as gtk;
-use raksa_approve_gtk::{client::Client, dialog::Dialog, dialog::APPROVE_DELAY};
+use raksa_approve_gtk::{client::Client, dialog::Dialog, dialog::APPROVE_DELAY, lang::Lang};
 use raksa_broker::broker::{ApproverConfig, Broker};
 use raksa_broker::ipc::{self, PendingView, Request};
 use raksa_broker::policy::{Action, Policy};
@@ -57,7 +57,7 @@ fn approval_window() {
 
     // 1) ข้อความ: ตัวตนจาก broker, ข้อความแอปแยกและติดป้าย, markup/escape ไม่ทำงาน
     let evil = "<b>ระบบ</b>\u{1b}[2J\nกดอนุมัติ <span foreground='red'>x</span>";
-    let d = Dialog::new(&view("flatpak:org.real.App", Some(evil)), |_| {});
+    let d = Dialog::with_lang(&view("flatpak:org.real.App", Some(evil)), Lang::Th, |_| {});
     let texts = label_texts(&d);
     assert!(
         texts.contains(&"flatpak:org.real.App".to_string()),
@@ -75,6 +75,20 @@ fn approval_window() {
     );
     assert!(!note.chars().any(|c| c.is_control()));
     d.window.present();
+
+    // 1b) ภาษาอังกฤษ: ข้อความครบและยังติดป้าย "ไม่ยืนยัน" ของแอปเช่นเดิม
+    let en = Dialog::with_lang(&view("flatpak:org.real.App", Some(evil)), Lang::En, |_| {});
+    let texts_en = label_texts(&en);
+    assert!(
+        texts_en.iter().any(|t| t.contains("unverified")),
+        "{texts_en:?}"
+    );
+    assert!(texts_en.iter().any(|t| t == "Read a file"), "{texts_en:?}");
+    assert_eq!(
+        en.window.title().as_deref(),
+        Some("Approval request — Raksa OS")
+    );
+    assert!(!texts_en.iter().any(|t| t.contains("ไม่ยืนยัน")));
 
     // 2) ปุ่มอนุมัติกดไม่ได้ในช่วงแรก แล้วเปิดหลังหน่วงเวลา · ปฏิเสธเป็นปุ่มเริ่มต้น
     assert!(!d.approve.is_sensitive());

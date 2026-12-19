@@ -1,5 +1,6 @@
 //! หน้าต่างถามหนึ่งคำขอ · ข้อความทุกบรรทัดมาจาก broker (ตัวตนจากเคอร์เนล/portal) ยกเว้นข้อความของแอป
 //! ซึ่งแสดงแยกและติดป้าย "ไม่ยืนยัน" · Label ปิด markup เสมอ แอปแทรกแท็กตกแต่งไม่ได้
+use crate::lang::Lang;
 use gtk::prelude::*;
 use gtk4 as gtk;
 use raksa_broker::ipc::PendingView;
@@ -27,16 +28,6 @@ pub fn plain(s: &str) -> String {
         .collect()
 }
 
-fn what(p: &PendingView) -> &'static str {
-    match p.action {
-        Some(Action::Read) => "อ่านไฟล์",
-        Some(Action::Write) => "เขียนไฟล์",
-        Some(Action::Delete) => "ลบไฟล์",
-        Some(Action::NetSend) => "ส่งข้อมูลออกเครือข่าย",
-        None => "ใช้สิทธิ์ของระบบ (เช่น กล้อง ตำแหน่ง)",
-    }
-}
-
 /// สีของป้ายตามความเสี่ยงของการกระทำ (อ่าน = ต่ำ, เขียน = กลาง, อื่นๆ = สูง)
 fn risk_class(p: &PendingView) -> &'static str {
     match p.action {
@@ -55,13 +46,6 @@ pub fn short_name(app: &str) -> String {
         *f = f.to_uppercase().next().unwrap_or(*f);
     }
     c.into_iter().collect()
-}
-
-fn duration_th(s: u64) -> String {
-    match s {
-        0..=89 => format!("{s} วินาที"),
-        _ => format!("{} นาที", s.div_ceil(60)),
-    }
 }
 
 const CSS: &str = "
@@ -115,10 +99,15 @@ fn label(text: &str, classes: &[&str]) -> gtk::Label {
 
 impl Dialog {
     /// `on_decide` ถูกเรียกครั้งเดียวเท่านั้น: กดปุ่ม หรือปิดหน้าต่าง (ปิด = ปฏิเสธ)
+    /// ภาษาตาม locale ของผู้ใช้ (LC_ALL / LC_MESSAGES / LANG)
     pub fn new(p: &PendingView, on_decide: impl Fn(bool) + 'static) -> Dialog {
+        Dialog::with_lang(p, Lang::from_env(), on_decide)
+    }
+
+    pub fn with_lang(p: &PendingView, lang: Lang, on_decide: impl Fn(bool) + 'static) -> Dialog {
         load_css();
         let name = short_name(&p.app);
-        let mut lines = vec![plain(&p.app), what(p).to_string()];
+        let mut lines = vec![plain(&p.app), lang.what(p.action).to_string()];
 
         let content = gtk::Box::new(gtk::Orientation::Vertical, 14);
         content.set_margin_top(22);
@@ -144,8 +133,8 @@ impl Dialog {
 
         // บรรทัดสิทธิ์: ป้ายสีตามความเสี่ยง
         let ask = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-        ask.append(&label("ต้องการ", &["raksa-key"]));
-        let pill = label(what(p), &["raksa-pill", risk_class(p)]);
+        ask.append(&label(lang.wants(), &["raksa-key"]));
+        let pill = label(lang.what(p.action), &["raksa-pill", risk_class(p)]);
         pill.set_halign(gtk::Align::Start);
         ask.append(&pill);
         content.append(&ask);
@@ -156,12 +145,12 @@ impl Dialog {
                 .column_spacing(14)
                 .build();
             let path = plain(&p.resource.to_string_lossy());
-            let ttl = duration_th(p.ttl_s);
+            let ttl = lang.duration(p.ttl_s);
             lines.push(path.clone());
             lines.push(ttl.clone());
-            grid.attach(&label("ที่", &["raksa-key"]), 0, 0, 1, 1);
+            grid.attach(&label(lang.at(), &["raksa-key"]), 0, 0, 1, 1);
             grid.attach(&label(&path, &["raksa-path"]), 1, 0, 1, 1);
-            grid.attach(&label("นาน", &["raksa-key"]), 0, 1, 1, 1);
+            grid.attach(&label(lang.for_(), &["raksa-key"]), 0, 1, 1, 1);
             grid.attach(&label(&ttl, &[]), 1, 1, 1, 1);
             content.append(&grid);
         }
@@ -171,8 +160,8 @@ impl Dialog {
             let note = gtk::Box::new(gtk::Orientation::Vertical, 3);
             note.add_css_class("raksa-note");
             let text = plain(n);
-            lines.push(format!("ข้อความจากแอป (ไม่ยืนยัน): {text}"));
-            let caption = label("ข้อความจากแอป · ไม่ยืนยัน", &["raksa-note-caption"]);
+            lines.push(format!("{}: {text}", lang.note_plain()));
+            let caption = label(lang.note_caption(), &["raksa-note-caption"]);
             let body = label(&text, &[]);
             // ระยะขอบใช้ margin ไม่ใช่ CSS padding: padding บนกล่องที่มีข้อความตัดบรรทัดทำให้ GTK วัดความสูงผิด
             for l in [&caption, &body] {
@@ -186,8 +175,8 @@ impl Dialog {
             content.append(&note);
         }
 
-        let approve = gtk::Button::with_label("อนุมัติ");
-        let deny = gtk::Button::with_label("ปฏิเสธ");
+        let approve = gtk::Button::with_label(lang.approve());
+        let deny = gtk::Button::with_label(lang.deny());
         deny.add_css_class("suggested-action");
         approve.set_sensitive(false);
         let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 10);
@@ -199,7 +188,7 @@ impl Dialog {
         content.append(&buttons);
 
         let window = gtk::Window::builder()
-            .title("คำขออนุมัติ — Raksa OS")
+            .title(lang.title())
             .default_width(460)
             .child(&content)
             .build();
