@@ -16,7 +16,8 @@ fn main() {
         ttl_s: 60,
         waited_s: 0,
         note_from_app: Some(
-            std::env::var("RAKSA_PREVIEW_NOTE").unwrap_or_else(|_| "<b>ต้องการบันทึกรายงาน</b>".into()),
+            std::env::var("RAKSA_PREVIEW_NOTE")
+                .unwrap_or_else(|_| "<b>ต้องการบันทึกรายงาน</b>".into()),
         ),
     };
     let d = Dialog::new(&p, |_| {});
