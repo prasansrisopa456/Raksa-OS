@@ -1,5 +1,6 @@
 # บันทึกงาน
 
+- 2026-12-19 · CI ของ ee50fd7: boot ผ่าน · desktop และ gpu ล้ม แต่อ่านสาเหตุไม่ได้: annotation ถูกตัดที่ 300 ตัวอักษร (บรรทัด RAKSA-CHECK ขาดกลางคำ) และ gpu ล้มโดยไม่มีข้อความ (ล้มก่อนขั้นตรวจ น่าจะตอนสร้างภาพฐาน) → workflow รายงานทีละบรรทัดยาว 900 ตัวอักษร และ gpu รายงานท้าย log ของภาพฐานเมื่อล้ม · ยังไม่รู้สาเหตุจริงของทั้งสอง
 - 2026-12-19 · CI ของ eb80330: broker portal approver-ui boot ผ่าน · gpu: license และ cdi-service ผ่านแล้ว เหลือ sig_key (modinfo แสดงเลขซีเรียลของใบรับรองสำหรับลายเซ็น PKCS#7 ไม่ใช่ SKI → แก้ check.sh ให้เทียบซีเรียล) · desktop ล้ม ยังไม่ทราบสาเหตุ (annotation เห็นแต่ท้าย log ตอนปิดเครื่อง) → workflow ดึงบรรทัด RAKSA-CHECK/journal ของ broker มาไว้ใน annotation · สงสัยตัวเลือกกักใหม่ของยูนิตแต่ยังไม่ยืนยัน
 - 2026-12-19 · raksa-perms: คำสั่งดู/เพิ่ม/ลบกฎและสรุป audit เป็นภาษาไทย (broker/src/perms.rs) · unit test 3 ข้อ + รันจริงใน container ผ่าน · ติดตั้งในภาพเดสก์ท็อป (ยังไม่ได้สร้างภาพใหม่) · แก้นโยบายต้องรีสตาร์ต broker · ยังไม่ใช่หน้าจอกราฟิก
 - 2026-12-19 · ยูนิต broker: เพิ่ม RestrictRealtime, RestrictSUIDSGID, MemoryDenyWriteExecute, SystemCallArchitectures, CapabilityBoundingSet ว่าง · ไม่ใส่ ProtectSystem/PrivateTmp เพราะสร้าง mount namespace แยกแล้ว broker จะปฏิเสธผู้อนุมัติ/portal (ตรวจ namespace เดียวกัน) · ยังไม่ผ่าน VM บน CI
