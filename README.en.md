@@ -42,7 +42,7 @@ Written in Rust ([broker/](broker/)), run as a user-level service, not as root.
 - **Human approval gate.** High-risk work waits on a separate channel open only to the approver. The approver's program and user are checked, an app cannot approve itself, and a cap on pending requests stops the screen being flooded. No answer in time = refuse.
 - **GTK4 approval window** ([approver-ui/](approver-ui/)) shows the app name from the verified identity, a risk-coloured badge, the folder and the duration. The Approve button is delayed 1 second to prevent mis-clicks, Deny is the default, and closing the window = deny. Text from the app is shown in a separate box labelled "unverified", with control characters stripped. The window is in Thai or English according to the machine's locale.
 
-<p align="center"><img src="docs/assets/approve-dialog.png" alt="Approval window" width="420"></p>
+<p align="center"><img src="docs/assets/approve-dialog-en.png" alt="Approval window" width="420"></p>
 
 - **Integrates with the GNOME desktop** ([portal/](portal/)). It is an xdg-desktop-portal backend for the Access interface. System permission questions from Flatpak apps (for example camera, location) end at the same approver and the same audit log. Tested with a real Flatpak app and a real xdg-desktop-portal.
 - **Hash-chained audit log.** Each line holds the SHA-256 of the previous line. `raksa-perms verify` catches edits, deletions, insertions or swaps of lines in the middle of the file, and compares against an anchor saved elsewhere to catch truncation or a full rewrite (effective when the anchor is kept where the broker's user cannot change it).
