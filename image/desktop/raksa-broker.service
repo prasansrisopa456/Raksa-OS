@@ -20,7 +20,7 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
-CapabilityBoundingSet=
+# ไม่ใส่ CapabilityBoundingSet=: ผู้จัดการยูนิตระดับผู้ใช้ไม่มี CAP_SETPCAP จึงลดชุด capability ไม่ได้ ยูนิตจะสตาร์ตไม่ขึ้น (status 218)
 
 [Install]
 WantedBy=default.target
