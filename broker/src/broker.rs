@@ -73,7 +73,8 @@ pub struct Broker {
     approvals: Mutex<Approvals>,
     wake: Condvar,
     tokens: Mutex<HashMap<String, Token>>,
-    audit: Mutex<File>,
+    /// ไฟล์ audit + แฮชของบรรทัดล่าสุด (ถือ lock เดียวกัน เพื่อให้โซ่เรียงตามที่เขียนจริง)
+    audit: Mutex<(File, String)>,
     /// `$XDG_RUNTIME_DIR/.flatpak` ของผู้ใช้ที่รัน broker · ไม่ตั้ง = ไม่รับแอป Flatpak
     flatpak_instances: Option<PathBuf>,
 }
@@ -254,6 +255,15 @@ fn deny(error: &str) -> Response {
 impl Broker {
     pub fn new(policy: Policy, audit_path: &Path) -> io::Result<Self> {
         let audit = File::options().create(true).append(true).open(audit_path)?;
+        // ต่อโซ่จากบรรทัดสุดท้ายที่มีอยู่ (ไฟล์เก่าที่ไม่ใช่ UTF-8 อ่านแบบแทนที่ตัวอักษร ไม่ทำให้ broker สตาร์ตไม่ขึ้น)
+        let last = String::from_utf8_lossy(&std::fs::read(audit_path)?)
+            .lines()
+            .rev()
+            .find(|l| !l.trim().is_empty())
+            .map_or_else(
+                || crate::audit::GENESIS.to_string(),
+                crate::audit::hash_line,
+            );
         Ok(Broker {
             policy,
             approver: None,
@@ -261,7 +271,7 @@ impl Broker {
             approvals: Mutex::new(Approvals::default()),
             wake: Condvar::new(),
             tokens: Mutex::new(HashMap::new()),
-            audit: Mutex::new(audit),
+            audit: Mutex::new((audit, last)),
             flatpak_instances: None,
         })
     }
@@ -312,12 +322,15 @@ impl Broker {
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         // ไม่บันทึกรหัสโทเค็น: ใครอ่าน log ได้ต้องเอาไปใช้ต่อไม่ได้
-        let line = format!(
-            "{}\n",
-            json!({"time": at, "uid": who.uid, "app": who.app, "request": detail,
-                   "allowed": result.ok, "reason": result.error, "risk": result.risk})
-        );
-        self.audit.lock().unwrap().write_all(line.as_bytes())
+        let mut guard = self.audit.lock().unwrap();
+        let line = json!({"time": at, "uid": who.uid, "app": who.app, "request": detail,
+                   "allowed": result.ok, "reason": result.error, "risk": result.risk,
+                   "prev": guard.1})
+        .to_string();
+        guard.0.write_all(format!("{line}\n").as_bytes())?;
+        // แฮชขยับเมื่อเขียนสำเร็จเท่านั้น
+        guard.1 = crate::audit::hash_line(&line);
+        Ok(())
     }
 
     fn handle(&self, who: &Subject, req: Request) -> (Value, Response, Option<OwnedFd>) {

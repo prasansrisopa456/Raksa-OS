@@ -702,3 +702,38 @@ fn delete_without_an_approver_is_refused() {
     assert_eq!(g.error.as_deref(), Some("approval_required"));
     assert!(env.dir.join("allowed/a.txt").exists());
 }
+
+// ---- audit แบบโซ่แฮช ----
+
+#[test]
+fn audit_is_a_hash_chain_that_survives_restart_and_catches_edits() {
+    let (env, s) = write_env("chain", &["read", "write"]);
+    let dir = env.dir.join("allowed");
+    let t = grant(&s, Action::Read, dir.clone()).token.unwrap();
+    let _ = open(&s, &t, "a.txt");
+    let _ = open(&s, &t, "missing");
+    let _ = grant(&s, Action::Read, env.dir.join("secret"));
+
+    let v = raksa_broker::audit::verify(&env.audit()).unwrap();
+    assert!(v.lines >= 4, "{}", v.lines);
+    assert_eq!(v.unchained, 0);
+
+    // broker เริ่มใหม่บนไฟล์เดิม โซ่ต้องต่อจากบรรทัดสุดท้าย
+    let b2 = Broker::new(Policy::default(), &env.dir.join("audit.jsonl")).unwrap();
+    let sock2 = env.dir.join("b2.sock");
+    let l = UnixListener::bind(&sock2).unwrap();
+    std::thread::spawn(move || Arc::new(b2).serve(l));
+    let s2 = UnixStream::connect(&sock2).unwrap();
+    let r = grant(&s2, Action::Read, dir.clone());
+    assert!(!r.ok);
+    let v2 = raksa_broker::audit::verify(&env.audit()).unwrap();
+    assert!(v2.lines > v.lines);
+
+    // แก้ข้อความกลางไฟล์ / ลบบรรทัด → ตรวจจับได้
+    let text = env.audit();
+    let edited = text.replacen("\"allowed\":false", "\"allowed\":true", 1);
+    assert!(raksa_broker::audit::verify(&edited).is_err());
+    let mut lines: Vec<&str> = text.lines().collect();
+    lines.remove(1);
+    assert!(raksa_broker::audit::verify(&lines.join("\n")).is_err());
+}

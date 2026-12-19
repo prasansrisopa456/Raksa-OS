@@ -10,7 +10,8 @@ const USAGE: &str = "ใช้: raksa-perms [--policy ไฟล์] [--audit ไ
   list                          แสดงกฎทั้งหมด
   add --uid N --app APP --action read|write|delete|net_send --resource /โฟลเดอร์ --ttl วินาที [--risk low|medium|high]
   remove N                      ลบกฎลำดับที่ N (ตามที่ list แสดง)
-  log [จำนวน]                   สรุปรายการล่าสุดใน audit (ค่าตั้งต้น 20)";
+  log [จำนวน]                   สรุปรายการล่าสุดใน audit (ค่าตั้งต้น 20)
+  verify                        ตรวจโซ่แฮชของ audit และพิมพ์แฮชหัวโซ่ (เก็บไว้นอกเครื่องเพื่อจับการเขียนทับทั้งไฟล์)";
 
 fn parse_action(s: &str) -> Result<Action, String> {
     serde_json::from_value(s.into()).map_err(|_| format!("action ไม่ถูกต้อง: {s}"))
@@ -88,6 +89,24 @@ fn run() -> Result<(), String> {
             let text = fs::read_to_string(&audit)
                 .map_err(|e| format!("อ่าน {} ไม่ได้: {e}", audit.display()))?;
             print!("{}", perms::log_summary(&text, n));
+        }
+        "verify" => {
+            let text = fs::read_to_string(&audit)
+                .map_err(|e| format!("อ่าน {} ไม่ได้: {e}", audit.display()))?;
+            match raksa_broker::audit::verify(&text) {
+                Ok(v) => {
+                    println!("โซ่ audit ต่อเนื่องครบ {} บรรทัด", v.lines);
+                    if v.unchained > 0 {
+                        println!("({} บรรทัดแรกเป็นของรุ่นเก่าที่ยังไม่มีโซ่ ตรวจไม่ได้)", v.unchained);
+                    }
+                    println!("head={}", v.head);
+                }
+                Err((n, why)) => {
+                    return Err(format!(
+                        "โซ่ audit ขาดที่บรรทัด {n} ({why}) — มีการแก้ ลบ หรือแทรกบรรทัด"
+                    ))
+                }
+            }
         }
         _ => return Err(USAGE.into()),
     }
