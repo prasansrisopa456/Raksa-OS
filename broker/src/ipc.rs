@@ -31,6 +31,8 @@ pub enum Request {
         title: String,
         body: String,
     },
+    /// ใช้โทเค็นลบหนึ่งไฟล์ธรรมดาใต้ resource · ไม่ลบโฟลเดอร์ ไม่ตามลิงก์ · ไม่มี fd ส่งกลับ
+    Delete { token: String, path: PathBuf },
     /// ใช้โทเค็นเขียนหนึ่งไฟล์ใต้ resource · ไม่สร้างโฟลเดอร์ ไม่ตามลิงก์
     OpenWrite {
         token: String,

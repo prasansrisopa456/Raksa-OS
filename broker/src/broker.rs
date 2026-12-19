@@ -3,7 +3,9 @@ use crate::ipc::{
     MAX_LINE,
 };
 use crate::policy::{is_clean_absolute, Action, Policy, Risk};
-use rustix::fs::{fstat, ftruncate, openat2, FileType, Mode, OFlags, ResolveFlags, CWD};
+use rustix::fs::{
+    fstat, ftruncate, openat2, statat, unlinkat, AtFlags, FileType, Mode, OFlags, ResolveFlags, CWD,
+};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs::File;
@@ -142,6 +144,46 @@ fn open_write_beneath(root: &Path, rel: &Path, mode: WriteMode) -> Result<OwnedF
         ),
         WriteMode::Truncate => open_under(root, rel, OFlags::WRONLY, Mode::empty(), Some(())),
     }
+}
+
+/// ลบไฟล์ธรรมดาหนึ่งไฟล์ใต้ root: ตรวจโฟลเดอร์แม่ด้วย BENEATH|NO_SYMLINKS แล้ว unlinkat ชื่อสุดท้ายผ่าน fd ของแม่
+/// ไม่ใช่ไฟล์ธรรมดา (โฟลเดอร์ ลิงก์ อุปกรณ์) = ไม่ลบ · ถ้าไฟล์ถูกสลับเป็นโฟลเดอร์ระหว่างตรวจกับลบ unlinkat ล้มเอง (EISDIR)
+fn delete_beneath(root: &Path, rel: &Path) -> Result<(), &'static str> {
+    let comps: Vec<_> = rel.components().collect();
+    let clean = !comps.is_empty()
+        && comps
+            .iter()
+            .all(|c| matches!(c, std::path::Component::Normal(_)));
+    if !clean {
+        return Err("open_failed");
+    }
+    let name = rel.file_name().ok_or("open_failed")?;
+    let parent_rel = rel.parent().unwrap_or(Path::new(""));
+    let root_fd = openat2(
+        CWD,
+        root,
+        OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        Mode::empty(),
+        ResolveFlags::NO_SYMLINKS,
+    )
+    .map_err(|_| "open_failed")?;
+    let parent = if parent_rel.as_os_str().is_empty() {
+        root_fd
+    } else {
+        openat2(
+            &root_fd,
+            parent_rel,
+            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+            ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS,
+        )
+        .map_err(|_| "open_failed")?
+    };
+    let st = statat(&parent, name, AtFlags::SYMLINK_NOFOLLOW).map_err(|_| "open_failed")?;
+    if FileType::from_raw_mode(st.st_mode) != FileType::RegularFile {
+        return Err("not_a_file");
+    }
+    unlinkat(&parent, name, AtFlags::empty()).map_err(|_| "open_failed")
 }
 
 fn open_under(
@@ -336,6 +378,31 @@ impl Broker {
                     Err(e) => (detail, deny(e), None),
                 }
             }
+            Request::Delete { token, path } => {
+                let tokens = self.tokens.lock().unwrap();
+                let found = tokens.get(&token).filter(|t| {
+                    t.subject == *who && t.expires > Instant::now() && t.action == Action::Delete
+                });
+                let Some(t) = found else {
+                    return (
+                        json!({"op": "delete", "path": path}),
+                        deny("bad_token"),
+                        None,
+                    );
+                };
+                let detail = json!({"op": "delete", "resource": t.resource, "path": path});
+                match delete_beneath(&t.resource, &path) {
+                    Ok(()) => {
+                        let ok = Response {
+                            ok: true,
+                            risk: Some(t.risk),
+                            ..Default::default()
+                        };
+                        (detail, ok, None)
+                    }
+                    Err(e) => (detail, deny(e), None),
+                }
+            }
             Request::Open { token, path } => {
                 let tokens = self.tokens.lock().unwrap();
                 // โทเค็นของคนอื่นตอบเหมือนไม่มีอยู่
@@ -373,8 +440,8 @@ impl Broker {
             Ok(g) => g,
             Err(e) => return deny(e),
         };
-        // ต้นแบบบังคับได้เฉพาะอ่านกับเขียน (เช็คก่อนรออนุมัติ ไม่ให้ผู้ใช้เห็นหน้าจอของสิ่งที่ทำไม่ได้)
-        if !matches!(action, Action::Read | Action::Write) {
+        // ต้นแบบบังคับได้เฉพาะอ่าน เขียน และลบ (เช็คก่อนรออนุมัติ ไม่ให้ผู้ใช้เห็นหน้าจอของสิ่งที่ทำไม่ได้)
+        if !matches!(action, Action::Read | Action::Write | Action::Delete) {
             return deny("not_implemented");
         }
         if grant.risk == Risk::High {

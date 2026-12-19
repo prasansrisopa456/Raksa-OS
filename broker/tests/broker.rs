@@ -581,3 +581,124 @@ fn portal_app_id_must_be_well_formed() {
         assert_eq!(got.error.as_deref(), Some("bad_app_id"), "{bad:?}");
     }
 }
+
+// ---- ลบไฟล์ผ่าน broker ----
+
+/// broker ที่มีกฎลบ · approver = Some → เปิดผู้อนุมัติจริง (examples/approve_all เป็นโปรเซสแยก) · คืน (env, ซ็อกเก็ต, ตัวอนุมัติ)
+fn delete_env(name: &str, with_approver: bool) -> (Env, UnixStream, Option<std::process::Child>) {
+    let env = Env::new(name);
+    let uid = rustix::process::getuid().as_raw();
+    let app = std::env::current_exe().unwrap();
+    let policy = format!(
+        "[[rule]]\nuid={uid}\napp={:?}\naction=\"delete\"\nresource={:?}\nmax_ttl_s=60\n\
+         [[rule]]\nuid={uid}\napp={:?}\naction=\"read\"\nresource={:?}\nmax_ttl_s=60\n",
+        app,
+        env.dir.join("allowed"),
+        app,
+        env.dir.join("allowed")
+    );
+    let mut broker = Broker::new(
+        Policy::parse(&policy).unwrap(),
+        &env.dir.join("audit.jsonl"),
+    )
+    .unwrap();
+    // cargo test สร้าง examples ให้ในโฟลเดอร์ target (ไฟล์เทสต์อาจอยู่ใน build-dir แยก จึงไม่ใช้ตำแหน่งของ current_exe)
+    let target = std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("target"));
+    let approve_all = target.join("debug/examples/approve_all");
+    let approver_socket = env.dir.join("approver.sock");
+    let mut child = None;
+    if with_approver {
+        let exe = std::fs::canonicalize(&approve_all).expect("ต้องมี examples/approve_all");
+        broker = broker.with_approver(ApproverConfig {
+            exe: exe.clone(),
+            timeout: Duration::from_secs(20),
+        });
+    }
+    let broker = Arc::new(broker);
+    let socket = env.dir.join("broker.sock");
+    let l1 = UnixListener::bind(&socket).unwrap();
+    let b = broker.clone();
+    std::thread::spawn(move || b.serve(l1));
+    if with_approver {
+        let l2 = UnixListener::bind(&approver_socket).unwrap();
+        std::thread::spawn(move || broker.serve_approver(l2));
+        child = Some(
+            Command::new(&approve_all)
+                .arg(&approver_socket)
+                .spawn()
+                .unwrap(),
+        );
+    }
+    let s = UnixStream::connect(&socket).unwrap();
+    (env, s, child)
+}
+
+fn delete_file(s: &UnixStream, token: &str, path: &str) -> Option<String> {
+    let (r, _) = ipc::call(
+        s,
+        &Request::Delete {
+            token: token.into(),
+            path: path.into(),
+        },
+    )
+    .unwrap();
+    (!r.ok).then(|| r.error.unwrap())
+}
+
+#[test]
+fn delete_needs_a_person_and_stays_inside_the_folder() {
+    let (env, s, child) = delete_env("delete", true);
+    let mut child = child.unwrap();
+    let dir = env.dir.join("allowed");
+    std::fs::write(dir.join("gone.txt"), "x").unwrap();
+    std::fs::write(dir.join("sub/deep.txt"), "x").unwrap();
+    let secret = env.dir.join("secret/s.txt");
+
+    let g = grant(&s, Action::Delete, dir.clone());
+    assert!(g.ok, "{:?}", g.error);
+    assert_eq!(g.risk, Some(raksa_broker::policy::Risk::High));
+    let t = g.token.unwrap();
+
+    assert_eq!(delete_file(&s, &t, "gone.txt"), None);
+    assert!(!dir.join("gone.txt").exists());
+    assert_eq!(delete_file(&s, &t, "sub/deep.txt"), None);
+    assert!(!dir.join("sub/deep.txt").exists());
+
+    // ลิงก์ (ลบตัวลิงก์ก็ไม่ลบ) / โฟลเดอร์ / ผ่านลิงก์ / ออกนอก / path เต็ม / ไม่มีไฟล์ / ว่าง
+    let absolute = secret.to_str().unwrap().to_string();
+    for (path, want) in [
+        ("link", "not_a_file"),
+        ("sub", "not_a_file"),
+        ("linkdir/s.txt", "open_failed"),
+        ("../secret/s.txt", "open_failed"),
+        (absolute.as_str(), "open_failed"),
+        ("missing", "open_failed"),
+        ("", "open_failed"),
+        (".", "open_failed"),
+    ] {
+        assert_eq!(delete_file(&s, &t, path).as_deref(), Some(want), "{path:?}");
+    }
+    assert!(secret.exists());
+    assert!(dir.join("link").symlink_metadata().is_ok());
+    assert!(dir.join("sub").is_dir());
+
+    // โทเค็นลบเปิดอ่านไม่ได้ และโทเค็นอ่านลบไม่ได้
+    assert_eq!(open(&s, &t, "a.txt").1.as_deref(), Some("bad_token"));
+    let r = grant(&s, Action::Read, dir.clone()).token.unwrap();
+    assert_eq!(delete_file(&s, &r, "a.txt").as_deref(), Some("bad_token"));
+    assert!(dir.join("a.txt").exists());
+    assert!(env.audit().contains("\"op\":\"delete\""));
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+#[test]
+fn delete_without_an_approver_is_refused() {
+    let (env, s, _) = delete_env("delete-noapp", false);
+    let g = grant(&s, Action::Delete, env.dir.join("allowed"));
+    assert!(!g.ok);
+    assert_eq!(g.error.as_deref(), Some("approval_required"));
+    assert!(env.dir.join("allowed/a.txt").exists());
+}
