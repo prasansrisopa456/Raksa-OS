@@ -11,3 +11,11 @@
 **ยังไม่ทำ / ยังไม่พิสูจน์:** หน้าต่างอนุมัติยังไม่เคยแสดงบน GNOME/Wayland จริง (VM ไม่มี login ของผู้ใช้) · ยังไม่ทดสอบว่า GNOME portal เรียก raksa สำหรับ Access จริงบนเดสก์ท็อป · ยังไม่ได้ใส่ ProtectSystem/PrivateTmp ในยูนิต · audit อยู่ใน `~/.local/state/raksa` ผู้ใช้เดียวกันแก้ได้ · ไม่ได้ทดสอบ x86 ในเครื่อง (ทดสอบ arm64) · นโยบายว่าง = ยังไม่มีแอปใช้ broker ได้จริง
 
 **สถานะ deploy:** ยังไม่ push
+
+## อัปเดต: เส้นทาง portal (ไม่ต้องมีจอ)
+
+- คำถามเดิม: GNOME เรียก raksa สำหรับ Access จริงหรือไม่ · ตอบด้วยการรัน `/usr/libexec/xdg-desktop-portal -r -v` ใต้ `dbus-run-session` เป็นผู้ใช้ธรรมดา ตั้ง `XDG_CURRENT_DESKTOP=GNOME` แล้วอ่าน log ของ portal เอง
+- ผลจริงในภาพ: `Found 'raksa' in configuration for ...Access` และ `Using raksa.portal for org.freedesktop.impl.portal.Access (interface specific config)` · interface อื่น (เช่น Lockdown) ยังใช้ gnome.portal ตามที่ตั้งใจ
+- ทำเป็นขั้นที่ 3 ของ `tests/desktop/broker-check.sh` · ข้ามเมื่อไม่มี `dbus-run-session` (broker-local.sh ติดตั้ง dbus-daemon ชั่วคราวให้ ชั้นทดสอบของ VM มีอยู่แล้ว)
+- ทดลองกรณีล้ม: ถอด Access ออกจาก raksa.portal → ตรวจล้มพร้อมบรรทัด XDP ให้ดู
+- **ยังไม่ได้พิสูจน์:** ว่าหน้าต่างจริงเด้งขึ้นบน GNOME/Wayland และแอปได้คำตอบกลับ (พิสูจน์ได้เฉพาะการเลือก backend) · ไม่ได้รันใน VM ของ CI

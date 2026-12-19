@@ -44,4 +44,24 @@ s=socket.socket(socket.AF_UNIX); s.connect(\"$d/raksa/broker.sock\"); s.sendall(
     grep -q "\"allowed\":false" $d/raksa/audit.jsonl 2>/dev/null || grep -q "\"allowed\":false" $d/raksa/*.jsonl || { echo "FAIL: audit ไม่มีรายการปฏิเสธ"; ls $d $d/raksa; exit 1; }
     echo "ok   broker ขึ้น ปฏิเสธตามค่าเริ่มต้น และบันทึก audit"
 ' || exit 1
+
+# 3) xdg-desktop-portal ตัวจริงของภาพ ภายใต้ GNOME ต้องส่งคำถามสิทธิ์ (Access) มาที่ raksa · ดูจาก log ของ portal เอง ไม่ต้องมีจอ
+#    ต้องมี dbus-run-session (ชั้นทดสอบของ VM ติดตั้งไว้ · broker-local.sh ติดตั้งให้) ไม่มี = ข้ามและบอกว่าข้าม
+if command -v dbus-run-session >/dev/null 2>&1; then
+    cat > /tmp/portal-route.sh <<'EOS'
+rt=$(mktemp -d); chmod 700 "$rt"
+export XDG_RUNTIME_DIR=$rt XDG_CURRENT_DESKTOP=GNOME XDG_SESSION_TYPE=wayland G_MESSAGES_DEBUG=all
+dbus-run-session -- bash -c '/usr/libexec/xdg-desktop-portal -r -v > "$0/p.log" 2>&1 & p=$!
+    for i in $(seq 1 60); do grep -q "portal for org.freedesktop.impl.portal.Access" "$0/p.log" && break; sleep 0.25; done
+    kill $p 2>/dev/null' "$rt"
+grep -q "Using raksa.portal for org.freedesktop.impl.portal.Access" "$rt/p.log" || {
+    echo "FAIL: GNOME ไม่ส่ง Access มาที่ raksa"; grep -E "Access|raksa|configuration" "$rt/p.log" | head -12; exit 1; }
+EOS
+    chmod 755 /tmp/portal-route.sh
+    # ข้อความดีบักของ portal เยอะมาก: เก็บลงไฟล์ แล้วแสดงเฉพาะตอนล้ม
+    runuser -u raksachk -- bash /tmp/portal-route.sh > /tmp/portal-route.out 2>&1 || { grep -E '^FAIL|XDP:' /tmp/portal-route.out | head -15; exit 1; }
+    echo "ok   xdg-desktop-portal ภายใต้ GNOME เลือก raksa สำหรับ Access"
+else
+    echo "skip ไม่มี dbus-run-session: ไม่ได้ตรวจเส้นทาง portal"
+fi
 echo "broker=ok"
