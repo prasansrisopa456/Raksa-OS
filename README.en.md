@@ -19,9 +19,9 @@ A Linux-based operating system that treats every app and AI agent as untrusted f
 | GNOME desktop with default apps | ✅ Boots and installs all apps in a VM · not yet used by hand |
 | Flathub app store (verified developers only) | 🚧 Configured, store screen not checked |
 | App permissions restricted by default | ✅ Passes in a booted VM |
-| Capability broker (Rust) | 🚧 Prototype, no independent security review |
+| Capability broker (Rust): read/write/delete files, approval gate, GTK approval window, GNOME portal backend, hash-chained audit | 🚧 Prototype, automated tests and VM checks pass · not tried on a real GNOME session · no independent security review |
 | Post-quantum file signing (ML-DSA-65 + Ed25519) | 🚧 Signs and verifies · devices do not check updates yet |
-| NVIDIA Tesla V100 (driver layer over the desktop image) | 🚧 Written · not yet built on CI · not tried with a real card |
+| NVIDIA Tesla V100 (driver layer over the desktop image) | 🚧 Builds and checks pass on CI (module signed) · not tried with a real card |
 | FreeIPA, MDM, central admin UI, AI drivers | ⬜ Not started |
 
 ## Try it
