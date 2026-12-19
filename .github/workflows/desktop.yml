@@ -28,9 +28,9 @@ jobs:
           if ! tests/desktop/run.sh 2>&1 | tee run.log; then
               # ส่งท้าย log เป็น annotation จะได้อ่านผลได้โดยไม่ต้อง login
               # ท้าย log เป็นแค่ข้อความตอนปิดเครื่อง · ผลตรวจและ journal ของ broker อยู่ก่อนหน้านั้น จึงดึงมาไว้บนสุด
-              { grep -a -E 'RAKSA-CHECK|raksa-broker\[|raksa-approve|^(PASS|FAIL)' run.log | tail -20; echo ----; tail -8 run.log; } > summary.log
-              # หนึ่งบรรทัดต่อหนึ่ง annotation (annotation เดียวถูกตัดสั้น) · บรรทัดผลตรวจยาวจึงตัดที่ 900 ตัวอักษร
-              sed 's/\x1b\[[0-9;]*[a-zA-Z]//g' summary.log | cut -c1-900 | head -30 | while IFS= read -r l; do echo "::error::${l//%/%25}"; done
+              { grep -a -v '^#' run.log | grep -a -E 'RAKSA-CHECK|raksa-broker\[|raksa-approve-gtk\[|^(PASS|FAIL)' | tail -7; tail -2 run.log; } > summary.log
+              # หนึ่งบรรทัดต่อหนึ่ง annotation แต่ GitHub รับ error ได้ 10 ข้อต่อขั้น จึงจำกัด 9 บรรทัด (annotation เดียวถูกตัดสั้น) · บรรทัดผลตรวจยาวจึงตัดที่ 900 ตัวอักษร
+              sed 's/\x1b\[[0-9;]*[a-zA-Z]//g' summary.log | cut -c1-900 | head -9 | while IFS= read -r l; do echo "::error::${l//%/%25}"; done
               exit 1
           fi
       - uses: actions/upload-artifact@v4
