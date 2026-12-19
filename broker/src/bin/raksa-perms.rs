@@ -11,7 +11,7 @@ const USAGE: &str = "ใช้: raksa-perms [--policy ไฟล์] [--audit ไ
   add --uid N --app APP --action read|write|delete|net_send --resource /โฟลเดอร์ --ttl วินาที [--risk low|medium|high]
   remove N                      ลบกฎลำดับที่ N (ตามที่ list แสดง)
   log [จำนวน]                   สรุปรายการล่าสุดใน audit (ค่าตั้งต้น 20)
-  verify                        ตรวจโซ่แฮชของ audit และพิมพ์แฮชหัวโซ่ (เก็บไว้นอกเครื่องเพื่อจับการเขียนทับทั้งไฟล์)";
+  verify [--anchor ไฟล์] [--save]  ตรวจโซ่แฮชของ audit · --anchor เทียบกับหัวโซ่ที่จดไว้ (จับการตัดท้าย/เขียนทับทั้งไฟล์) · --save จดหัวโซ่ใหม่ลงไฟล์นั้นเมื่อผ่านแล้ว\n                                ไฟล์ anchor ต้องอยู่ที่ผู้ใช้ของ broker แก้ไม่ได้ (เช่น /etc/raksa/ ของ root) หรือคัดลอกบรรทัด head ไปเก็บเครื่องอื่น";
 
 fn parse_action(s: &str) -> Result<Action, String> {
     serde_json::from_value(s.into()).map_err(|_| format!("action ไม่ถูกต้อง: {s}"))
@@ -91,21 +91,45 @@ fn run() -> Result<(), String> {
             print!("{}", perms::log_summary(&text, n));
         }
         "verify" => {
+            let anchor = take("--anchor", &mut args).map(PathBuf::from);
+            let save = args.iter().any(|a| a == "--save");
             let text = fs::read_to_string(&audit)
                 .map_err(|e| format!("อ่าน {} ไม่ได้: {e}", audit.display()))?;
-            match raksa_broker::audit::verify(&text) {
-                Ok(v) => {
-                    println!("โซ่ audit ต่อเนื่องครบ {} บรรทัด", v.lines);
-                    if v.unchained > 0 {
-                        println!("({} บรรทัดแรกเป็นของรุ่นเก่าที่ยังไม่มีโซ่ ตรวจไม่ได้)", v.unchained);
+            let v = raksa_broker::audit::verify(&text).map_err(|(n, why)| {
+                format!("โซ่ audit ขาดที่บรรทัด {n} ({why}) — มีการแก้ ลบ หรือแทรกบรรทัด")
+            })?;
+            println!("โซ่ audit ต่อเนื่องครบ {} บรรทัด", v.lines);
+            if v.unchained > 0 {
+                println!("({} บรรทัดแรกเป็นของรุ่นเก่าที่ยังไม่มีโซ่ ตรวจไม่ได้)", v.unchained);
+            }
+            println!("head={}", v.head);
+            if let Some(path) = anchor {
+                match fs::read_to_string(&path) {
+                    Ok(a) => {
+                        let (n, h) = raksa_broker::audit::parse_anchor(&a)
+                            .ok_or(format!("ไฟล์ anchor อ่านไม่ออก: {}", path.display()))?;
+                        raksa_broker::audit::check_anchor(&text, n, &h).map_err(
+                            |why| match why {
+                                "truncated" => {
+                                    format!("audit สั้นกว่าที่เคยจดไว้ ({n} บรรทัด) — มีการตัดท้าย")
+                                }
+                                _ => "audit ไม่ตรงกับหัวโซ่ที่เคยจดไว้ — มีการเขียนทับหรือแก้บรรทัดเก่า"
+                                    .to_string(),
+                            },
+                        )?;
+                        println!("ตรงกับ anchor ที่จดไว้ ({n} บรรทัด)");
                     }
-                    println!("head={}", v.head);
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound && save => {
+                        println!("ยังไม่มีไฟล์ anchor จะสร้างใหม่");
+                    }
+                    Err(e) => return Err(format!("อ่าน {} ไม่ได้: {e}", path.display())),
                 }
-                Err((n, why)) => {
-                    return Err(format!(
-                        "โซ่ audit ขาดที่บรรทัด {n} ({why}) — มีการแก้ ลบ หรือแทรกบรรทัด"
-                    ))
+                if save {
+                    write_atomic(&path, &raksa_broker::audit::format_anchor(&v))?;
+                    println!("จด anchor ใหม่ที่ {}", path.display());
                 }
+            } else if save {
+                return Err("--save ต้องใช้คู่กับ --anchor ไฟล์".into());
             }
         }
         _ => return Err(USAGE.into()),

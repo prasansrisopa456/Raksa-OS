@@ -68,6 +68,41 @@ pub fn verify(text: &str) -> Result<Verified, (usize, &'static str)> {
     })
 }
 
+/// เทียบ audit กับ anchor ที่เก็บไว้ก่อนหน้า (`lines head`): ต้องมีอย่างน้อย `lines` บรรทัด และบรรทัดที่ `lines` ต้องแฮชได้ `head`
+/// ตัดท้าย → "truncated" · เขียนใหม่/แก้บรรทัดที่เคยจดไว้ → "rewritten"
+/// ใช้ได้ผลเมื่อไฟล์ anchor อยู่ที่ผู้ใช้ของ broker แก้ไม่ได้ (root, เครื่องอื่น) เท่านั้น
+pub fn check_anchor(text: &str, lines: usize, head: &str) -> Result<(), &'static str> {
+    if lines == 0 {
+        return if head == GENESIS {
+            Ok(())
+        } else {
+            Err("rewritten")
+        };
+    }
+    let line = text
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .nth(lines - 1)
+        .ok_or("truncated")?;
+    if hash_line(line) == head {
+        Ok(())
+    } else {
+        Err("rewritten")
+    }
+}
+
+pub fn format_anchor(v: &Verified) -> String {
+    format!("{} {}\n", v.lines, v.head)
+}
+
+pub fn parse_anchor(text: &str) -> Option<(usize, String)> {
+    let mut it = text.split_whitespace();
+    let n = it.next()?.parse().ok()?;
+    let h = it.next()?.to_string();
+    (h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit()) && it.next().is_none())
+        .then_some((n, h))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -121,5 +156,35 @@ mod tests {
         assert_eq!((v.lines, v.unchained), (3, 2));
         let wrong = format!("{legacy}\n{{\"n\":0,\"prev\":\"{GENESIS}\"}}\n");
         assert_eq!(verify(&wrong), Err((3, "chain_broken")));
+    }
+
+    #[test]
+    fn anchor_catches_truncation_and_rewrite() {
+        let c = chain(5);
+        let full = c.join("\n");
+        let v = verify(&full).unwrap();
+        let a = format_anchor(&v);
+        let (n, h) = parse_anchor(&a).unwrap();
+        assert_eq!(check_anchor(&full, n, &h), Ok(()));
+        // ต่อท้ายเพิ่มได้ตามปกติ
+        let more = chain(7).join("\n");
+        assert_eq!(check_anchor(&more, n, &h), Ok(()));
+        // ตัดท้าย: โซ่ยังต่อเนื่องแต่สั้นกว่าที่จดไว้
+        let cut = c[..3].join("\n");
+        assert!(verify(&cut).is_ok());
+        assert_eq!(check_anchor(&cut, n, &h), Err("truncated"));
+        // เขียนใหม่ทั้งโซ่ด้วยเนื้อหาอื่น
+        let mut other = Vec::new();
+        let mut prev = GENESIS.to_string();
+        for i in 0..5 {
+            let l = format!("{{\"x\":{i},\"prev\":\"{prev}\"}}");
+            prev = hash_line(&l);
+            other.push(l);
+        }
+        let other = other.join("\n");
+        assert!(verify(&other).is_ok());
+        assert_eq!(check_anchor(&other, n, &h), Err("rewritten"));
+        assert!(parse_anchor("bad").is_none());
+        assert!(parse_anchor("5 xyz").is_none());
     }
 }
